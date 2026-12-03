@@ -1,0 +1,80 @@
+# 小车端固件（STM32F103RCT6 / Keil MDK）
+
+## 打开与编译
+
+- 双击 `AEAI_Car.uvprojx`（Keil MDK 5.24+，ARM Compiler 5）。
+- 命令行回归编译：
+
+```powershell
+& 'D:\Tool\Keil5 MDK\UV4\UV4.exe' -b 'firmware\AEAI_Car.uvprojx' -j0 -o 'firmware\build.log'
+```
+
+工程要点：
+
+| 项 | 值 |
+|---|---|
+| Device | STM32F103RC（高密度，256 KB Flash / 48 KB RAM） |
+| 预定义宏 | `USE_STDPERIPH_DRIVER, STM32F10X_HD, HSE_VALUE=8000000` |
+| 启动文件 | `Libraries/CMSIS/startup/startup_stm32f10x_hd.s` |
+| 输出 | `Objects/AEAI_Car.axf` + `AEAI_Car.hex` |
+| 调试器 | 预置 ST-Link；用 DAP-Link 时在 `Options -> Debug` 里改选 |
+
+> 本工程**不使用** Keil 的 RTE 组件（不依赖 pack 里的 Startup/HAL），CMSIS 与 SPL 源码都在
+> `Libraries/` 下随仓库提交，换台电脑只装 DFP 的 Flash 算法即可编译。
+
+## 源码地图
+
+```
+Core/Inc/app_config.h     ← 所有引脚映射 + 全部可调参数（改这里就够，别散落改）
+Core/Src/main.c           ← 初始化 + 时间片任务注册 + 主循环
+
+App/
+  protocol.c/h            定长帧编解码 + CRC16 + 解析状态机
+  link.c/h                链路层：串口搬运、ESP 状态机、指令分派、20 Hz 遥测
+  control.c/h             三层串级控制（位置环 / 航向环 / 速度环）
+  odom.c/h                航迹推算（编码器速度 + IMU 航向）
+  pid.c/h                 通用 PID（积分限幅 + 输出限幅）
+  fsm.c/h                 状态机 IDLE / MANUAL / GOTO / EMERGENCY
+  scheduler.c/h           协作式时间片调度（非阻塞）
+
+Drivers/
+  motor.c/h               L298N：PWM + 方向 + 死区补偿 + 斜坡限幅
+  encoder.c/h             定时器编码器模式 + M 法测速
+  imu.c/h                 MPU6050 驱动（静止零偏标定）
+  imu_fusion.c/h          一阶互补滤波 + ZUPT
+  i2c_soft.c/h            软件 I2C
+  uart_port.c/h           串口 DMA 环形缓冲（收发都不阻塞）
+  esp8266.c/h             AT 指令状态机（WiFi-TCP，含 +IPD 解析、断线重连）
+  delay.c/h               SysTick 1 ms 时基
+
+User/
+  stm32f10x_conf.h        标准外设库裁剪
+  stm32f10x_it.c          中断服务（本工程仅 SysTick）
+```
+
+## 时间片任务表（`main.c`）
+
+| 任务 | 周期 | 作用 |
+|---|---|---|
+| `task_motor` | 1 ms | 占空比斜坡 + 写 PWM |
+| `task_imu` | 10 ms | 读 MPU6050 + 互补滤波 |
+| `task_encoder` | 10 ms | M 法测速（10 ms 窗口） |
+| `task_control` | 20 ms | 航迹推算 + 三层控制 |
+| `link_task_20hz` | 50 ms | 遥测上报 |
+| `task_health` | 500 ms | 调试口打印健康信息 |
+| `link_poll` | 主循环每圈 | 串口搬运 + ESP AT 状态机 + 心跳监护 |
+
+## 首次上机检查清单
+
+1. `app_config.h` 里按实际接线核对引脚（默认值见 `../docs/硬件接线.md`）；
+2. 标定 `ENC_PPR / ENC_GEAR_RATIO / WHEEL_DIAMETER_MM`（推车 5 m 反算）；
+3. 改 WiFi/TCP 参数：`WIFI_SSID / WIFI_PASSWORD / TCP_SERVER_IP / TCP_SERVER_PORT`；
+4. 上电后**静止 2 s**（`imu_init` 会做零偏标定，此时别动车）；
+5. 调试串口（PA9，115200）看 `==== AEAI car boot ====` 与健康信息。
+
+## 待办（骨架留的 TODO）
+
+- [ ] 电机方向/编码器符号按实车确认；
+- [ ] 速度环/航向环 PID 实车整定，把结果回填 `app_config.h`；
+- [ ] ESP8266 实际 AT 固件版本差异适配（回显/回包顺序）；
+- [ ] 若改用透传模式（`AT+CIPMODE=1`），把 `esp_send` 的 CIPSEND 分支换成直接写串口。

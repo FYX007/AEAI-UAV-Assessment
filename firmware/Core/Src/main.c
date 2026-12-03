@@ -1,0 +1,156 @@
+/**
+ * @file    main.c
+ * @brief   小车端主程序（STM32F103RCT6 + L298N + MPU6050 + ESP8266）
+ *
+ * 任务划分（全部跑在非阻塞时间片里，见 scheduler.c）：
+ *   1 kHz   motor_update   占空比斜坡 -> PWM                  （保证平稳起步）
+ *   100 Hz  task_imu       MPU6050 读取 + 姿态互补滤波
+ *   100 Hz  encoder_update M 法测速（10 ms 窗口）
+ *    50 Hz  control_tick   航向环 + 速度环 + 位置环
+ *    20 Hz  link_task_20hz 遥测上报
+ *     2 Hz  task_health    调试口打印健康信息（帧率/CRC 错误）
+ *   2 ms    link_poll      串口搬运 + ESP AT 状态机 + 心跳监护
+ */
+#include "main.h"
+#include "delay.h"
+#include "motor.h"
+#include "encoder.h"
+#include "imu.h"
+#include "imu_fusion.h"
+#include "uart_port.h"
+#include "esp8266.h"
+#include "protocol.h"
+#include "odom.h"
+#include "control.h"
+#include "fsm.h"
+#include "link.h"
+#include "scheduler.h"
+
+static imu_data_t s_imu;
+static float      s_dt_imu = 0.01f;      /* 100 Hz */
+
+/* ---------------- 任务实现 ---------------- */
+
+static void task_motor(void)
+{
+    motor_update();
+}
+
+static void task_imu(void)
+{
+    uint8_t moving;
+
+    if (imu_read(&s_imu) != 0U) { return; }
+
+    moving = encoder_is_moving();
+    fusion_zupt((moving == 0U) ? 1U : 0U);
+    fusion_update(s_imu.gyro_dps[0], s_imu.gyro_dps[1], s_imu.gyro_dps[2],
+                  s_imu.acc_g[0], s_imu.acc_g[1], s_imu.acc_g[2],
+                  s_dt_imu);
+}
+
+static void task_encoder(void)
+{
+    static uint32_t last;
+    uint32_t now = millis();
+
+    if ((now - last) >= ENC_WINDOW_MS)
+    {
+        last = now;
+        encoder_update();
+    }
+}
+
+static void task_control(void)
+{
+    static uint32_t last;
+    uint32_t now = millis();
+    float dt;
+
+    if (last == 0U) { last = now - 20U; }
+    dt = (float)(now - last) / 1000.0f;
+    if (dt <= 0.0f) { return; }
+    last = now;
+
+    /* 位姿推算：编码器线速度 + IMU 航向 */
+    odom_update(encoder_speed_mmps(ENC_LEFT), encoder_speed_mmps(ENC_RIGHT),
+                fusion_yaw_deg(), fusion_yaw_rate_dps(), dt);
+
+    control_tick(dt);
+}
+
+static void task_health(void)
+{
+    pose_t p;
+    odom_get(&p);
+    uart_port_printf("[car] x=%dmm y=%dmm yaw=%d.%02d deg v=%dmm/s mode=%u frames=%lu crc=%lu esp=%u\r\n",
+                     (int)p.x_mm, (int)p.y_mm,
+                     (int)(p.yaw_deg), (int)((p.yaw_deg < 0 ? -p.yaw_deg : p.yaw_deg) * 100) % 100,
+                     (int)p.v_mmps, (unsigned)fsm_mode(),
+                     (unsigned long)proto_frame_count(),
+                     (unsigned long)proto_error_count(),
+                     (unsigned)esp_is_ready());
+}
+
+/* ---------------- 初始化 ---------------- */
+
+static void board_init(void)
+{
+    GPIO_InitTypeDef gpio;
+
+    /* 调试指示灯：PC13，低电平点亮（板载 LED 负极接 PC13） */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOC, ENABLE);
+    gpio.GPIO_Mode  = GPIO_Mode_Out_PP;
+    gpio.GPIO_Speed = GPIO_Speed_2MHz;
+    gpio.GPIO_Pin   = GPIO_Pin_13;
+    GPIO_Init(GPIOC, &gpio);
+    GPIO_SetBits(GPIOC, GPIO_Pin_13);
+}
+
+int main(void)
+{
+    /* 1) 基础时基（SystemInit 已在启动文件里把 HCLK 配到 72 MHz） */
+    delay_init();
+    board_init();
+
+    /* 2) 驱动层 */
+    motor_init();
+    encoder_init();
+    uart_port_init();
+
+    /* 3) 传感器（imu_init 内部做 2 s 静止零偏标定，必须先保证车不动） */
+    (void)imu_init();
+    fusion_init();
+    fusion_set_yaw(0.0f);
+
+    /* 4) 应用层 */
+    odom_init();
+    odom_reset();
+    fsm_init();
+    control_init();
+    link_init();
+    esp_init();
+
+    uart_port_printf("\r\n==== AEAI car boot ====\r\n");
+    uart_port_printf("imu=%u  cpr=%d  mm/count=%d/1000\r\n",
+                     (unsigned)imu_is_ok(),
+                     (int)(ENC_CPR),
+                     (int)(MM_PER_COUNT * 1000.0f));
+
+    /* 5) 时间片注册 */
+    sched_init();
+    (void)sched_add(task_motor,   1U);
+    (void)sched_add(task_imu,     10U);
+    (void)sched_add(task_encoder, 10U);
+    (void)sched_add(task_control, 20U);
+    (void)sched_add(link_task_20hz, 50U);
+    (void)sched_add(task_health,  500U);
+
+    /* 6) 主循环 */
+    while (1)
+    {
+        sched_run();
+        link_poll();            /* 2 ms 级别的搬运，放在主循环里每圈都跑 */
+        GPIO_WriteBit(GPIOC, GPIO_Pin_13, (millis() & 0x200U) ? Bit_SET : Bit_RESET);
+    }
+}

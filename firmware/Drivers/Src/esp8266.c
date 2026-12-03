@@ -1,0 +1,347 @@
+/**
+ * @file    esp8266.c
+ * @brief   ESP8266 AT 状态机（非阻塞）——WiFi-TCP Client
+ *
+ * 状态流：RESET -> WAIT_READY -> ATE0 -> CWMODE=1 -> CWJAP -> CIPMUX=0 -> CIPSTART -> READY
+ * 发送：READY 下走 AT+CIPSEND=<len> 流程（等待 '>' 再灌原始数据，等 "SEND OK"）
+ * 接收：非透传模式下数据以 "+IPD,<len>:<payload>" 形式出现，本文件解析出 payload
+ *       并通过回调交给 protocol 层（协议层完全不知道底层是 WiFi 还是串口）。
+ *
+ * TODO（接硬件后按实际固件版本微调）：
+ *   1. AT 固件版本不同，回显/回包顺序可能差异，注意看 dbg 串口打印；
+ *   2. 断线重连：检测到 "CLOSED"/"WIFI DISCONNECT" 时回 CIPSTART 重新连；
+ *   3. 若改用透传模式（CIPMODE=1），把 send 分支改成直接写串口即可。
+ */
+#include "esp8266.h"
+#include "app_config.h"
+#include "uart_port.h"
+#include "delay.h"
+#include <string.h>
+#include <stdio.h>
+
+#define ESP_CMD_TIMEOUT_MS      3000U
+#define ESP_MAX_RETRY           3U
+#define ESP_LINE_MAX            96U
+
+typedef void (*esp_rx_cb_t)(const uint8_t *data, uint16_t len);
+
+static esp_state_t s_state;
+static uint32_t    s_state_ms;
+static uint8_t     s_cmd_sent;
+static uint8_t     s_retry;
+static char        s_line[ESP_LINE_MAX];
+static uint16_t    s_line_len;
+static esp_rx_cb_t s_rx_cb;
+static uint32_t    s_rx_bytes;
+
+/* +IPD 解析 */
+static uint8_t  s_ipd_mode;      /* 0=普通文本 1=读长度 2=读数据 */
+static uint16_t s_ipd_len;
+static uint16_t s_ipd_got;
+
+/* 发送流水线 */
+static uint8_t  s_tx_stage;      /* 0=空闲 1=命令已发 2=等 '>' 后灌数据 3=等 SEND OK */
+static uint8_t  s_tx_buf[PROTO_MAX_FRAME];
+static uint16_t s_tx_len;
+static uint16_t s_tx_drop;
+
+static void esp_goto(esp_state_t st)
+{
+    s_state    = st;
+    s_state_ms = millis();
+    s_cmd_sent = 0;
+}
+
+static void esp_send_cmd(const char *cmd)
+{
+    (void)uart_port_write(UART_ESP, (const uint8_t *)cmd, (uint16_t)strlen(cmd));
+    s_cmd_sent = 1;
+    s_state_ms = millis();
+}
+
+static uint8_t line_has(const char *token)
+{
+    return (strstr(s_line, token) != 0) ? 1U : 0U;
+}
+
+void esp_set_rx_callback(esp_rx_cb_t cb)
+{
+    s_rx_cb = cb;
+}
+
+void esp_init(void)
+{
+    GPIO_InitTypeDef gpio;
+
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOB, ENABLE);
+    gpio.GPIO_Mode  = GPIO_Mode_Out_PP;
+    gpio.GPIO_Speed = GPIO_Speed_50MHz;
+    gpio.GPIO_Pin   = ESP_RST_PIN | ESP_CHPD_PIN;
+    GPIO_Init(ESP_CHPD_PORT, &gpio);
+
+    GPIO_SetBits(ESP_CHPD_PORT, ESP_CHPD_PIN);     /* 使能模块 */
+    delay_ms(10);
+
+    s_line_len = 0;
+    s_state    = ESP_ST_RESET;
+    s_state_ms = millis();
+    s_cmd_sent = 0;
+    s_retry    = 0;
+    s_ipd_mode = 0;
+    s_tx_stage = 0;
+}
+
+uint8_t esp_get_state(void) { return (uint8_t)s_state; }
+uint8_t esp_is_ready(void)  { return (s_state == ESP_ST_READY) ? 1U : 0U; }
+uint32_t esp_rx_frame_count(void) { return s_rx_bytes; }
+
+/* 把一行 AT 响应交给状态机判断 */
+static void esp_handle_line(void)
+{
+    if (s_line_len == 0U) { return; }
+
+    switch (s_state)
+    {
+    case ESP_ST_WAIT_READY:
+        if (line_has("ready")) { esp_goto(ESP_ST_ATE0); }
+        break;
+
+    case ESP_ST_ATE0:
+        if (line_has("OK") || line_has("ERROR")) { esp_goto(ESP_ST_CWMODE); }
+        break;
+
+    case ESP_ST_CWMODE:
+        if (line_has("OK")) { esp_goto(ESP_ST_CWJAP); }
+        break;
+
+    case ESP_ST_CWJAP:
+        if (line_has("WIFI GOT IP") || line_has("OK")) { esp_goto(ESP_ST_CIPMUX); }
+        else if (line_has("FAIL") || line_has("ERROR")) { esp_goto(ESP_ST_ERROR); }
+        break;
+
+    case ESP_ST_CIPMUX:
+        if (line_has("OK")) { esp_goto(ESP_ST_CIPSTART); }
+        break;
+
+    case ESP_ST_CIPSTART:
+        if (line_has("CONNECT") || line_has("OK")) { esp_goto(ESP_ST_READY); }
+        else if (line_has("ERROR") || line_has("FAIL")) { esp_goto(ESP_ST_ERROR); }
+        break;
+
+    case ESP_ST_READY:
+        /* 发送流水线的握手 */
+        if (s_tx_stage == 1U && line_has(">"))
+        {
+            (void)uart_port_write(UART_ESP, s_tx_buf, s_tx_len);
+            s_tx_stage = 3;
+            s_state_ms = millis();
+        }
+        else if (s_tx_stage == 3U && line_has("SEND OK"))
+        {
+            s_tx_stage = 0;
+        }
+        else if (s_tx_stage == 3U && (line_has("ERROR") || line_has("SEND FAIL")))
+        {
+            s_tx_stage = 0;
+        }
+        /* 断线：回 CIPSTART 重连 */
+        else if (line_has("CLOSED") || line_has("WIFI DISCONNECT"))
+        {
+            esp_goto(ESP_ST_CIPSTART);
+        }
+        break;
+
+    default:
+        break;
+    }
+    s_line_len = 0;
+    s_line[0]  = '\0';
+}
+
+/* 逐字节解析：普通 AT 文本 / +IPD 数据 */
+void esp_feed_rx(const uint8_t *data, uint16_t len)
+{
+    uint16_t i;
+
+    if (data == 0) { return; }
+    s_rx_bytes += len;
+
+    for (i = 0; i < len; i++)
+    {
+        char ch = (char)data[i];
+
+        if (s_ipd_mode == 0U)
+        {
+            /* 检测 "+IPD,<len>:"；先累计到行缓冲，遇到 '\n' 收尾 */
+            if (ch == '\n')
+            {
+                esp_handle_line();
+                continue;
+            }
+            if (ch == '\r') { continue; }
+
+            if (s_line_len < ESP_LINE_MAX - 1U)
+            {
+                s_line[s_line_len++] = ch;
+                s_line[s_line_len]   = '\0';
+            }
+            else
+            {
+                /* 行太长：截断，防止溢出 */
+                esp_handle_line();
+            }
+
+            /* 发现 +IPD 头：切到长度解析 */
+            if (s_line_len >= 5U && strncmp(s_line, "+IPD,", 5) == 0)
+            {
+                s_line_len = 0;
+                s_line[0]  = '\0';
+                s_ipd_mode = 1;
+                s_ipd_len  = 0;
+                s_ipd_got  = 0;
+            }
+        }
+        else if (s_ipd_mode == 1U)
+        {
+            if (ch >= '0' && ch <= '9')
+            {
+                s_ipd_len = (uint16_t)(s_ipd_len * 10U + (uint16_t)(ch - '0'));
+            }
+            else if (ch == ':')
+            {
+                s_ipd_mode = 2;
+            }
+            else if (ch != ' ')
+            {
+                s_ipd_mode = 0;     /* 格式异常，放弃 */
+            }
+        }
+        else /* s_ipd_mode == 2 */
+        {
+            static uint8_t payload[PROTO_MAX_FRAME];
+            if (s_ipd_got < PROTO_MAX_FRAME)
+            {
+                payload[s_ipd_got] = (uint8_t)ch;
+            }
+            s_ipd_got++;
+            if (s_ipd_got >= s_ipd_len)
+            {
+                if (s_rx_cb != 0)
+                {
+                    s_rx_cb(payload, (s_ipd_len < PROTO_MAX_FRAME) ? s_ipd_len : PROTO_MAX_FRAME);
+                }
+                s_ipd_mode = 0;
+            }
+        }
+    }
+}
+
+void esp_poll(uint32_t now_ms)
+{
+    uint32_t elapsed = now_ms - s_state_ms;
+
+    /* 超时处理：重试 or 复位 */
+    if (s_cmd_sent != 0U && elapsed > ESP_CMD_TIMEOUT_MS)
+    {
+        s_retry++;
+        if (s_retry > ESP_MAX_RETRY)
+        {
+            s_retry = 0;
+            esp_goto(ESP_ST_RESET);
+        }
+        else
+        {
+            s_cmd_sent = 0;     /* 重新发同一条命令 */
+            s_state_ms = now_ms;
+        }
+    }
+
+    if (s_cmd_sent != 0U) { return; }
+
+    switch (s_state)
+    {
+    case ESP_ST_RESET:
+        GPIO_ResetBits(ESP_RST_PORT, ESP_RST_PIN);
+        delay_ms(20);
+        GPIO_SetBits(ESP_RST_PORT, ESP_RST_PIN);
+        s_state_ms = millis();
+        s_cmd_sent = 1;                 /* 等模块自己发 ready */
+        s_state    = ESP_ST_WAIT_READY;
+        break;
+
+    case ESP_ST_WAIT_READY:
+        s_cmd_sent = 1;                 /* 被动等待模块自己打印 ready，超时由顶部统一处理 */
+        break;
+
+    case ESP_ST_ATE0:
+        esp_send_cmd("ATE0\r\n");
+        break;
+
+    case ESP_ST_CWMODE:
+        esp_send_cmd("AT+CWMODE=1\r\n");
+        break;
+
+    case ESP_ST_CWJAP:
+        {
+            char cmd[96];
+            sprintf(cmd, "AT+CWJAP=\"%s\",\"%s\"\r\n", WIFI_SSID, WIFI_PASSWORD);
+            esp_send_cmd(cmd);
+        }
+        break;
+
+    case ESP_ST_CIPMUX:
+        esp_send_cmd("AT+CIPMUX=0\r\n");
+        break;
+
+    case ESP_ST_CIPSTART:
+        {
+            char cmd[80];
+            sprintf(cmd, "AT+CIPSTART=\"TCP\",\"%s\",%u\r\n", TCP_SERVER_IP, (unsigned)TCP_SERVER_PORT);
+            esp_send_cmd(cmd);
+        }
+        break;
+
+    case ESP_ST_READY:
+        s_cmd_sent = 1;                 /* 数据态：无需再发命令 */
+        if (s_tx_stage == 3U && elapsed > 500U)
+        {
+            s_tx_stage = 0;             /* 没等到 SEND OK 也不死等 */
+        }
+        break;
+
+    case ESP_ST_ERROR:
+        if (elapsed > ESP_CMD_TIMEOUT_MS)
+        {
+            s_retry++;
+            if (s_retry > ESP_MAX_RETRY) { s_retry = 0; esp_goto(ESP_ST_RESET); }
+            else                         { esp_goto(ESP_ST_CIPSTART); }
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
+uint16_t esp_send(const uint8_t *data, uint16_t len)
+{
+    char cmd[24];
+
+    if (!esp_is_ready() || data == 0 || len == 0U) { return 0; }
+    if (s_tx_stage != 0U)
+    {
+        s_tx_drop++;                    /* 上一帧还没发完：丢弃，遥测可以丢，不能堵 */
+        return 0;
+    }
+    if (len > PROTO_MAX_FRAME) { len = PROTO_MAX_FRAME; }
+
+    memcpy(s_tx_buf, data, len);
+    s_tx_len = len;
+
+    sprintf(cmd, "AT+CIPSEND=%u\r\n", (unsigned)len);
+    (void)uart_port_write(UART_ESP, (const uint8_t *)cmd, (uint16_t)strlen(cmd));
+
+    s_tx_stage = 1;
+    s_state_ms = millis();
+    return len;
+}

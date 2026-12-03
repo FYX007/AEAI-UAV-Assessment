@@ -1,0 +1,51 @@
+# 提交忽略规则（Keil + Python + 编辑器）
+
+# ---- Keil 构建产物 ----
+firmware/Objects/
+firmware/Listings/
+firmware/*.uvguix.*
+firmware/DebugConfig/
+firmware/RTE/
+firmware/build.log
+*.axf
+*.hex
+*.bin
+*.o
+*.d
+*.crf
+*.dep
+*.lnp
+*.lst
+*.map
+*.htm
+*.sct
+*.iex
+*.tra
+*.build_log.htm
+
+# 只忽略 UI 布局文件，工程文件本身必须提交
+*.uvguix
+*.uvopt
+*.uvoptx
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+groundstation/logs/
+*.csv
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# ---- 本地临时 ----
+.scratch/
