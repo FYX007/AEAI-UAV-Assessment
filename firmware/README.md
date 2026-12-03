@@ -21,6 +21,12 @@
 
 > 本工程**不使用** Keil 的 RTE 组件（不依赖 pack 里的 Startup/HAL），CMSIS 与 SPL 源码都在
 > `Libraries/` 下随仓库提交，换台电脑只装 DFP 的 Flash 算法即可编译。
+>
+> ⚠️ 踩坑记录：如果照抄 Keil 自带示例工程（`Boards/.../Blinky`）再改器件，编译时会报
+> `uses RTOS support that is part of a Legacy Pack` 并直接 abort —— 因为示例里的 RTE
+> 组件表（含 CMSIS-RTOS）与本机安装的 pack 对不上。本工程的 `.uvprojx` 是**手写**的、
+> 完全不引用 RTE，因此不受影响。若你日后用 `Manage Project Items` 增删文件，请**不要**
+> 勾选 RTE 组件页里的任何组件。
 
 ## 源码地图
 

@@ -67,7 +67,16 @@ python main.py            # 默认「模拟器」链路，没有硬件也能演�
 python tools/protocol_selftest.py
 ```
 
-### 3) 接真车
+### 3) 一键回归（编译 + 全部自检）
+
+```powershell
+.\check_all.ps1                                  # 用默认的 Keil 路径与 python
+.\check_all.ps1 -Uv4 'D:\Keil_v5\UV4\UV4.exe' -Python 'py -3.12'   # 路径不同时这样传
+```
+
+它会依次做：固件编译（0 error/0 warning）→ 协议自检 → 链路闭环自检 → 导入静态检查。
+
+### 4) 接真车
 
 1. 固件里改 `Core/Inc/app_config.h` 的 `WIFI_SSID / WIFI_PASSWORD / TCP_SERVER_IP / TCP_SERVER_PORT`；
 2. 地面站「类型」选 `TCP Server（等小车连入）`，端口与固件一致（默认 8899），点「连接」；

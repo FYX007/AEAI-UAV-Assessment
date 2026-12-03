@@ -11,14 +11,14 @@ python main.py
 默认链路是**模拟器**：没有硬件也能看到小车在地图/雷达上运动、点击能下发目标点并收到 ACK，
 用来先把界面和交互验收掉，再换真链路。
 
-## 无硬件自检
+## 无硬件自检（三个级别，都在 tools/ 下）
 
 ```powershell
-python tools/protocol_selftest.py
+python tools/protocol_selftest.py   # 协议层：CRC 向量、组帧/拆帧、坏帧丢弃、坐标互逆
+python tools/link_selftest.py       # 链路层：模拟车 -> 解析 -> 状态 -> 下发 -> 运动 -> ACK（约 9 s）
+python tools/check_imports.py       # 静态检查：所有 `from ..` 相对导入能否解析（不需要装 Qt）
+python tools/gui_smoketest.py       # 界面层：离屏起窗口、连模拟器、点一下、检查 ACK（需装依赖）
 ```
-
-覆盖：CRC16 测试向量、组帧/拆帧往返、CRC 错误帧丢弃与重同步、模拟车「下发→运动→到点」闭环、
-极坐标与屏幕/世界坐标往返一致性。
 
 ## 链路类型
 
@@ -45,7 +45,10 @@ app/view/map_view.py    笛卡尔地图（pyqtgraph）：轨迹/朝向/速度矢
 app/view/radar_view.py  雷达视图（QPainter）：量程环 + 方位刻度 + 读数
 app/view/panel.py       连接配置、量程、视图切换、急停、日志、健康指标
 app/view/main_window.py 组装 + 30 Hz 统一重绘
-tools/protocol_selftest.py 协议与交互闭环自检（纯标准库）
+tools/protocol_selftest.py 协议自检（纯标准库）
+tools/link_selftest.py     链路闭环自检（模拟车，纯标准库）
+tools/check_imports.py     相对导入静态检查（纯标准库）
+tools/gui_smoketest.py     界面离屏冒烟测试（需 PySide6）
 ```
 
 ## 两条硬性约定

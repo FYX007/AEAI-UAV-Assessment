@@ -14,15 +14,15 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMainWindow, QSplitter,
                                QStackedWidget, QStatusBar, QWidget)
 
-from . import protocol as proto
-from .config import AppConfig
-from .logger import CsvLogger
-from .state_model import AppState
-from .transport import create_transport
-from .view.map_view import MapView
-from .view.panel import ControlPanel
-from .view.radar_view import RadarView
-from .worker import LinkThread
+from .. import protocol as proto
+from ..config import AppConfig
+from ..logger import CsvLogger
+from ..state_model import AppState
+from ..transport import create_transport
+from ..worker import LinkThread
+from .map_view import MapView
+from .panel import ControlPanel
+from .radar_view import RadarView
 
 
 class MainWindow(QMainWindow):
