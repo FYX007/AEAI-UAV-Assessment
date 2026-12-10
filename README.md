@@ -115,5 +115,6 @@ python tools/protocol_selftest.py
 
 ## 提交
 
-- 仓库地址与验证视频链接见本 README 顶部（待补）。
+- 仓库地址：<https://github.com/FYX007/AEAI-UAV-Assessment>
+- 验证视频链接：（待补，放 B 站/网盘后填这里）
 - 按任务书要求把项目 URL 发送至 `3412142826@qq.com`。
