@@ -19,6 +19,7 @@
 #include "fsm.h"
 #include "imu.h"
 #include "encoder.h"
+#include "cli.h"
 #include "delay.h"
 #include <string.h>
 
@@ -129,8 +130,9 @@ void link_poll(void)
     n = uart_port_read(UART_ESP, buf, sizeof(buf));
     if (n > 0U) { esp_feed_rx(buf, n); }
 
-    /* 2) 调试串口：目前只丢弃，需要时可在此加交互命令 */
-    (void)uart_port_read(UART_DBG, buf, sizeof(buf));
+    /* 2) 调试串口 -> 命令行（桌面联调/标定用，见 cli.c） */
+    n = uart_port_read(UART_DBG, buf, sizeof(buf));
+    if (n > 0U) { cli_feed(buf, n); }
 
     /* 3) ESP AT 状态机 */
     esp_poll(now);

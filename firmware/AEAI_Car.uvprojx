@@ -424,6 +424,10 @@
               <FileName>scheduler.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\App\Src\scheduler.c</FilePath>
+            </File>            <File>
+              <FileName>cli.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\App\Src\cli.c</FilePath>
             </File>
           </Files>
         </Group>

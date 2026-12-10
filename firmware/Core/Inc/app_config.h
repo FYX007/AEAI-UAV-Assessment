@@ -41,11 +41,20 @@
 #define ENC_GEAR_RATIO          30.0f       /* 减速比 1:30（JGB520-333rpm） */
 #define ENC_PPR                 11.0f       /* 电机尾轴编码器线数 */
 #define ENC_QUADRATURE          4.0f        /* 4 倍频 */
-/* 每转（轮轴）计数 = PPR * 减速比 * 倍频 = 1320；务必实测标定后修正 */
+/* 每转（轮轴）计数 = PPR * 减速比 * 倍频 = 1320（理论值） */
 #define ENC_CPR                 (ENC_PPR * ENC_GEAR_RATIO * ENC_QUADRATURE)
 #define WHEEL_DIAMETER_MM       65.0f
 #define WHEEL_CIRC_MM           (3.14159265f * WHEEL_DIAMETER_MM)
-#define MM_PER_COUNT            (WHEEL_CIRC_MM / ENC_CPR)
+
+/* 理论 mm/count（未标定前使用） */
+#define MM_PER_COUNT_THEORY     (WHEEL_CIRC_MM / ENC_CPR)
+
+/* 实测标定值（mm/count）：推车 5 m 后填这里，0.0f = 还没标定。
+ * 标定流程见 docs/桌面联调剧本.md §3：
+ *   enc reset -> 直推 5 m -> enc 读累计脉冲 -> mm/count = 5000 / counts */
+#define MM_PER_COUNT_MEASURED   0.0f
+
+#define MM_PER_COUNT            ((MM_PER_COUNT_MEASURED > 0.0f) ? MM_PER_COUNT_MEASURED : MM_PER_COUNT_THEORY)
 #define ENC_WINDOW_MS           10U         /* M 法测速窗口 */
 
 /* ========================= IMU（MPU6050，软件 I2C） ========================= */
@@ -99,5 +108,14 @@
 #define LINK_TIMEOUT_MS         1000U       /* 1 s 无帧 -> 停车 */
 #define TELEMETRY_TX_BUF        96U
 #define UART_RING_SIZE          512U        /* 2 的幂 */
+
+/* ========================= 桌面调试模式 =========================
+ * APP_BENCH_MODE = 1 时：
+ *   1. control_tick 不再写电机（避免没电池/架空时控制量乱输出）；
+ *   2. 允许调试串口的 `pwm <L> <R>` 指令直接驱动电机（5 s 无新指令自动停车）；
+ *   3. 其余功能（IMU、编码器、遥测、命令行）全部照常，便于有线联调与标定。
+ * 正式装车/验收时置回 0。
+ */
+#define APP_BENCH_MODE          0
 
 #endif /* __APP_CONFIG_H */

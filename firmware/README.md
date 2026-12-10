@@ -58,6 +58,45 @@ User/
   stm32f10x_it.c          中断服务（本工程仅 SysTick）
 ```
 
+## 调试串口命令行（`App/Src/cli.c`）
+
+USART1（PA9/PA10，115200，8N1）连 USB-TTL，任意串口助手都能用（记得勾"发送新行"）：
+
+| 命令 | 作用 |
+|---|---|
+| `help` | 命令表 |
+| `stat` | 一行汇总：imu/esp/模式/帧数/CRC/位姿/轮速/脉冲总数 |
+| `enc` | 左右累计脉冲 + 10 ms 窗口速度（**标定每米脉冲就看它**） |
+| `enc reset` | 累计脉冲与 odom 清零 |
+| `imu` | 应答状态 + yaw/roll/pitch + 陀螺 Z |
+| `pose` | x/y/yaw/v/w |
+| `yaw0` | 航向置零 + odom/脉冲清零（起步或标定前用） |
+| `pwm <L> <R>` | 直接给占空比 -1000~+1000（**仅 `APP_BENCH_MODE=1`**；5 s 无新指令自动停车） |
+| `stop` | 立即停车 |
+| `pid <id> <val>` | 在线改参数（id 1–5，val 为 Q8.8；见协议文档 §4.3） |
+| `mode` | 打印状态机模式 |
+
+> 控制台输出全为 **ASCII**：中文进入字符串字面量会让 Keil AC5 报
+> `warning #870-D: invalid multibyte character sequence`，串口助手里也会乱码。
+
+## 桌面调试模式（`APP_BENCH_MODE`）
+
+没有动力电池、或车架空时把它置 **1**：
+
+| 行为 | `=0`（装车/验收） | `=1`（桌面） |
+|---|---|---|
+| 控制环输出到电机 | 正常 | **屏蔽**（`motor_set` 变空函数，轮子不会乱转） |
+| `pwm` 指令 | 拒绝执行 | 可用（走 `motor_set_bench`，5 s 超时保护） |
+| IMU / 编码器 / 遥测 / 命令行 | 正常 | 正常 |
+
+两种取值都已验证 0 error 0 warning；配套流程见 `../docs/桌面联调剧本.md`。
+
+## 编码器标定（不用电池就能做）
+
+1. `yaw0` → 手推车走 5 m → `enc` 读两侧累计脉冲；
+2. `mm/count = 5000 / ((L+R)/2)`，填进 `app_config.h` 的 `MM_PER_COUNT_MEASURED`（0.0f = 用理论值）；
+3. 重新编译后推 2 m 用 `pose` 复核（应 ≈2000 mm）。
+
 ## 时间片任务表（`main.c`）
 
 | 任务 | 周期 | 作用 |
@@ -68,7 +107,8 @@ User/
 | `task_control` | 20 ms | 航迹推算 + 三层控制 |
 | `link_task_20hz` | 50 ms | 遥测上报 |
 | `task_health` | 500 ms | 调试口打印健康信息 |
-| `link_poll` | 主循环每圈 | 串口搬运 + ESP AT 状态机 + 心跳监护 |
+| `cli_watchdog` | 100 ms | 桌面模式 `pwm` 指令 5 s 超时自动停车 |
+| `link_poll` | 主循环每圈 | 串口搬运 + 命令行 + ESP AT 状态机 + 心跳监护 |
 
 ## 首次上机检查清单
 

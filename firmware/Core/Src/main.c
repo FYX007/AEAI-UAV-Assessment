@@ -24,6 +24,7 @@
 #include "control.h"
 #include "fsm.h"
 #include "link.h"
+#include "cli.h"
 #include "scheduler.h"
 
 static imu_data_t s_imu;
@@ -129,13 +130,16 @@ int main(void)
     fsm_init();
     control_init();
     link_init();
+    cli_init();
     esp_init();
 
     uart_port_printf("\r\n==== AEAI car boot ====\r\n");
-    uart_port_printf("imu=%u  cpr=%d  mm/count=%d/1000\r\n",
+    uart_port_printf("imu=%u cpr=%d mm/count=%d/10000 bench=%u\r\n",
                      (unsigned)imu_is_ok(),
                      (int)(ENC_CPR),
-                     (int)(MM_PER_COUNT * 1000.0f));
+                     (int)(MM_PER_COUNT * 10000.0f),
+                     (unsigned)APP_BENCH_MODE);
+    uart_port_printf("type 'help' + Enter for commands\r\n");
 
     /* 5) 时间片注册 */
     sched_init();
@@ -145,6 +149,7 @@ int main(void)
     (void)sched_add(task_control, 20U);
     (void)sched_add(link_task_20hz, 50U);
     (void)sched_add(task_health,  500U);
+    (void)sched_add(cli_watchdog, 100U);      /* 桌面模式 pwm 超时自动停车 */
 
     /* 6) 主循环 */
     while (1)
