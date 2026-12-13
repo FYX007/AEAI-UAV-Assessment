@@ -9,6 +9,13 @@
 #include "encoder.h"
 #include "app_config.h"
 
+/* 计数方向符号：+1 保持，-1 取反（由 app_config.h 的 ENC_*_INVERT 决定） */
+static const int8_t s_sign[2] =
+{
+    (ENC_LEFT_INVERT  != 0) ? -1 : 1,
+    (ENC_RIGHT_INVERT != 0) ? -1 : 1
+};
+
 static int16_t s_delta[2];
 static int32_t s_total[2];
 static int32_t s_last_cnt[2];
@@ -81,10 +88,10 @@ void encoder_update(void)
         /* 计数器 16 位，处理回绕 */
         if (d >  32767) { d -= 65536; }
         if (d < -32768) { d += 65536; }
-
-        s_last_cnt[i] = now;
-        /* 右轮编码器若装反，改这一行符号即可 */
-        s_delta[i] = (int16_t)d;
+        s_last_cnt[i] = now;
+        /* 相序与电机方向相反时用 s_sign[] 统一取反（见 app_config.h） */
+        d = (int32_t)s_sign[i] * d;
+        s_delta[i] = (int16_t)d;
         s_total[i] += d;
         s_speed[i] = ((float)d * MM_PER_COUNT) * (1000.0f / (float)ENC_WINDOW_MS);
     }

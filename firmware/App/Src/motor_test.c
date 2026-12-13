@@ -162,10 +162,12 @@ static void dir_report(void)
     uart_port_printf("LEFT  | %+10ld   | %+10ld   | %s\r\n", (long)fl, (long)bl, vl);
     uart_port_printf("RIGHT | %+10ld   | %+10ld   | %s\r\n", (long)fr, (long)br, vr);
     uart_port_printf("----------------------------------------------------------\r\n");
-    uart_port_printf("rot est  : L=%ld rev  R=%ld rev   (per %u ms window)\r\n",
-                     (long)((fl * 100L) / (long)ENC_CPR),
-                     (long)((fr * 100L) / (long)ENC_CPR),
-                     (unsigned)MT_DIR_RUN_MS);
+    uart_port_printf("rot est  : L=%ld.%02ld rev  R=%ld.%02ld rev   (per %u ms window)\r\n",
+                     (long)(fl / (long)ENC_CPR),
+                     (long)(((fl < 0 ? -fl : fl) * 100L / (long)ENC_CPR) % 100L),
+                     (long)(fr / (long)ENC_CPR),
+                     (long)(((fr < 0 ? -fr : fr) * 100L / (long)ENC_CPR) % 100L),
+                     (unsigned)MT_DIR_RUN_MS);
     uart_port_printf("speed est: L=%ld mm/s  R=%ld mm/s  (mm/count=%ld/10000)\r\n",
                      (long)((fl * MM_PER_COUNT) * 1000.0f / MT_DIR_RUN_MS),
                      (long)((fr * MM_PER_COUNT) * 1000.0f / MT_DIR_RUN_MS),

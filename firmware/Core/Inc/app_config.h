@@ -57,6 +57,11 @@
 #define MM_PER_COUNT            ((MM_PER_COUNT_MEASURED > 0.0f) ? MM_PER_COUNT_MEASURED : MM_PER_COUNT_THEORY)
 #define ENC_WINDOW_MS           10U         /* M 娉曟祴閫熺獥鍙?*/
 
+/* 编码器计数方向翻转：实测本车两轮"正转时计数为负"（A/B 相序与电机方向相反），
+ * 都置 1 即可在软件里取反，不必拆线。某轮若不需要，改成 0。 */
+#define ENC_LEFT_INVERT         1
+#define ENC_RIGHT_INVERT        1
+
 /* ========================= IMU锛圡PU6050锛岃蒋浠?I2C锛?========================= */
 #define IMU_I2C_ADDR            0xD0U       /* 7bit 0x68 宸︾Щ */
 #define IMU_SCL_PORT            GPIOB
