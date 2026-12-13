@@ -27,6 +27,8 @@ firmware/build.log
 *.uvguix
 *.uvopt
 *.uvoptx
+# 例外：保留已验证可烧录的调试器绑定（ST-Link / pMon）
+!firmware/AEAI_Car.uvoptx
 
 # ---- Python ----
 __pycache__/
@@ -49,3 +51,6 @@ desktop.ini
 
 # ---- 本地临时 ----
 .scratch/
+
+# 本地参考工程（用户提供的可烧录样板，不入库）
+empty example/
