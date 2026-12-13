@@ -34,6 +34,7 @@
 #include "esp8266.h"
 #include "protocol.h"
 #include "motor_test.h"
+#include "main.h"
 #include <string.h>
 
 #define CLI_LINE_MAX        96U
@@ -82,6 +83,7 @@ static void cmd_help(void)
     uart_port_printf("  help | stat | enc [reset] | imu | pose | yaw0\r\n");
     uart_port_printf("  pwm <L> <R>  (bench only) | stop | pid <id> <val> | mode\r\n");
     uart_port_printf("  motor test | motor dead   (direction+encoder self-test)\r\n");
+    uart_port_printf("  led on | off | auto       (check PC13 LED)\r\n");
 }
 
 static void cmd_stat(void)
@@ -191,6 +193,15 @@ static void cmd_pid(const char *id_s, const char *val_s)
     uart_port_printf("[pid] id=%d val=%d applied\r\n", id, val);
 }
 
+/* led on|off|auto：强制点亮/熄灭/恢复心跳，用来确认板上 LED 到底接在哪个脚 */
+static void cmd_led(const char *arg)
+{
+    if (arg != 0 && strcmp(arg, "on") == 0)        { board_led_set(1U); uart_port_printf("[led] forced ON\r\n"); }
+    else if (arg != 0 && strcmp(arg, "off") == 0)  { board_led_set(2U); uart_port_printf("[led] forced OFF\r\n"); }
+    else if (arg != 0 && strcmp(arg, "auto") == 0) { board_led_set(0U); uart_port_printf("[led] back to heartbeat\r\n"); }
+    else { uart_port_printf("usage: led on | led off | led auto\r\n"); }
+}
+
 /* motor test / motor dead：电机方向 + 编码器自检 */
 static void cmd_motor(const char *sub)
 {
@@ -245,6 +256,7 @@ static void cli_exec(void)
     else if (strcmp(argv[0], "pid") == 0)  { cmd_pid((argc > 1) ? argv[1] : "0",
                                                    (argc > 2) ? argv[2] : "0"); }
     else if (strcmp(argv[0], "mode") == 0) { uart_port_printf("[mode] %s\r\n", mode_name(fsm_mode())); }
+    else if (strcmp(argv[0], "led") == 0)  { cmd_led((argc > 1) ? argv[1] : 0); }
     else if (strcmp(argv[0], "motor") == 0) { cmd_motor((argc > 1) ? argv[1] : 0); }
     else { uart_port_printf("[cli] unknown: %s (try help)\r\n", argv[0]); }
 }

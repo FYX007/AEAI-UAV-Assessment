@@ -81,6 +81,31 @@ static void task_control(void)
     control_tick(dt);
 }
 
+/* LED 控制：0 = 自动心跳（默认），1 = 强制点亮，2 = 强制熄灭。
+ * 板上 LED 是低电平点亮（PC13 → LED 阴极），所以"点亮"= 输出低。 */
+static uint8_t s_led_mode = 0;
+
+void board_led_set(uint8_t mode)
+{
+    s_led_mode = mode;
+    if (mode == 1U)      { GPIO_ResetBits(GPIOC, GPIO_Pin_13); }   /* 点灯 */
+    else if (mode == 2U) { GPIO_SetBits(GPIOC, GPIO_Pin_13); }     /* 灭灯 */
+}
+
+uint8_t board_led_get(void)
+{
+    return s_led_mode;
+}
+
+/* 主循环里调用：自动模式下 512 ms 翻转一次（≈1 Hz 心跳） */
+void board_led_poll(void)
+{
+    if (s_led_mode == 0U)
+    {
+        GPIO_WriteBit(GPIOC, GPIO_Pin_13, (millis() & 0x200U) ? Bit_SET : Bit_RESET);
+    }
+}
+
 static void task_health(void)
 {
     pose_t p;
@@ -92,6 +117,12 @@ static void task_health(void)
                      (unsigned long)proto_frame_count(),
                      (unsigned long)proto_error_count(),
                      (unsigned)esp_is_ready());
+    /* LED 自证：PC13 实际输出电平（1=高=灭，0=低=亮）+ 当前模式 + 毫秒计数。
+     * 若这里 led 在 1/0 之间跳变而肉眼看不到亮，就是硬件侧问题（灯不在 PC13/坏了/跳线帽没插）。 */
+    uart_port_printf("[led] out=%u mode=%u ms=%lu\r\n",
+                     (unsigned)GPIO_ReadOutputDataBit(GPIOC, GPIO_Pin_13),
+                     (unsigned)s_led_mode,
+                     (unsigned long)millis());
 }
 
 /* ---------------- 初始化 ---------------- */
@@ -176,6 +207,6 @@ int main(void)
     {
         sched_run();
         link_poll();            /* 2 ms 级别的搬运，放在主循环里每圈都跑 */
-        GPIO_WriteBit(GPIOC, GPIO_Pin_13, (millis() & 0x200U) ? Bit_SET : Bit_RESET);
+        board_led_poll();       /* 自动心跳 / 命令行强制点亮 */
     }
 }
