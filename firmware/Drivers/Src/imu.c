@@ -92,6 +92,12 @@ uint8_t imu_init(void)
 {
     uint8_t who = 0;
 
+#if APP_IMU_NO_I2C
+    /* 诊断：完全不动 PB10/PB11，只等一会儿然后返回失败 */
+    delay_ms(150);
+    s_ok = 0;
+    return 1;
+#else
     i2c_soft_init();
     delay_ms(50);
 
@@ -119,6 +125,7 @@ uint8_t imu_init(void)
     s_ok = 1;
     imu_recalibrate();
     return 0;
+#endif
 }
 
 uint8_t imu_read(imu_data_t *out)
