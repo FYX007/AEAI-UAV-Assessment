@@ -84,6 +84,7 @@ static void cmd_help(void)
     uart_port_printf("  pwm <L> <R>  (bench only) | stop | pid <id> <val> | mode\r\n");
     uart_port_printf("  motor test | motor dead   (direction+encoder self-test)\r\n");
     uart_port_printf("  led on | off | auto       (check PC13 LED)\r\n");
+    uart_port_printf("  enc watch [n]             (encoder pin/level/counter watch)\r\n");
 }
 
 static void cmd_stat(void)
@@ -136,6 +137,38 @@ static void cmd_imu(void)
                      (int)fusion_pitch_deg(),
                      (int)((fusion_pitch_deg() < 0.0f ? -fusion_pitch_deg() : fusion_pitch_deg()) * 10.0f) % 10,
                      (int)(fusion_yaw_rate_dps() * 100.0f));
+}
+
+/* enc watch [n]：采样 n 个点（每点 100 ms），打印编码器引脚电平与定时器计数。
+ * 判读：手转轮子时，对应 PA0/PA1（左）或 PA6/PA7（右）的电平应翻转，计数应变化；
+ *       若电平不变、计数不动 -> 编码器没供电 / A、B 没接到这两个脚 / 线断。
+ *       若电平在变但计数不动 -> 引脚不是定时器通道（接错到别的脚）。 */
+static void cmd_enc_watch(const char *n_s)
+{
+    int n = (n_s != 0) ? cli_atoi(n_s) : 20;
+    int i;
+
+    if (n < 1)  { n = 1; }
+    if (n > 50) { n = 50; }
+
+    uart_port_printf("enc watch: rotate LEFT wheel by hand, then RIGHT. %d samples @100ms\r\n", n);
+    uart_port_printf("smp | PA0 PA1 cnt2 | PA6 PA7 cnt3 | totL totR\r\n");
+    for (i = 0; i < n; i++)
+    {
+        uint8_t a0 = GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0);
+        uint8_t a1 = GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_1);
+        uint8_t a6 = GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_6);
+        uint8_t a7 = GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_7);
+
+        uart_port_printf("%3d |  %u   %u  %5d |  %u   %u  %5d | %ld %ld\r\n",
+                         i,
+                         (unsigned)a0, (unsigned)a1, (int)TIM_GetCounter(TIM2),
+                         (unsigned)a6, (unsigned)a7, (int)TIM_GetCounter(TIM3),
+                         (long)encoder_total(ENC_LEFT), (long)encoder_total(ENC_RIGHT));
+        uart_port_flush(UART_DBG, 60U);
+        delay_ms(100);
+    }
+    uart_port_printf("enc watch done\r\n");
 }
 
 static void cmd_pose(void)
@@ -245,7 +278,9 @@ static void cli_exec(void)
 
     if (strcmp(argv[0], "help") == 0)      { cmd_help(); }
     else if (strcmp(argv[0], "stat") == 0) { cmd_stat(); }
-    else if (strcmp(argv[0], "enc") == 0)  { cmd_enc((argc > 1) ? argv[1] : 0); }
+    else if (strcmp(argv[0], "enc") == 0)  { if (argc > 1 && strcmp(argv[1], "watch") == 0)
+                                             { cmd_enc_watch((argc > 2) ? argv[2] : 0); }
+                                             else { cmd_enc((argc > 1) ? argv[1] : 0); } }
     else if (strcmp(argv[0], "imu") == 0)  { cmd_imu(); }
     else if (strcmp(argv[0], "pose") == 0) { cmd_pose(); }
     else if (strcmp(argv[0], "yaw0") == 0) { cmd_yaw0(); }
