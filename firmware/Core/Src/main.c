@@ -197,6 +197,26 @@ int main(void)
 
     mark("[m2] banner done\r\n");
 
+#if APP_SAFE_BOOT
+    /* ---- 最小安全启动：不碰任何外设引脚，只做 LED 心跳 + 心跳打印 ---- */
+    mark("[safe] SAFE BOOT: no peripherals will be touched\r\n");
+    while (1)
+    {
+        static uint32_t last_ms = 0;
+        uint32_t now = millis();
+        if ((now - last_ms) >= 500U)
+        {
+            last_ms = now;
+            uart_port_printf("[safe] alive ms=%lu led=%u\r\n",
+                             (unsigned long)now,
+                             (unsigned)GPIO_ReadOutputDataBit(GPIOC, GPIO_Pin_13));
+            uart_port_flush(UART_DBG, 50U);
+        }
+        board_led_poll();
+        IWDG->KR = 0x0000AAAAU;
+    }
+#endif
+
     /* 3) 传感器（imu_init 内部做 2 s 静止零偏标定，必须先保证车不动）
      *    这块最耗时（约 3 s）：若复位循环发生在这里，最后看到的就是 "[init] imu start"。 */
     mark("[m3] imu start\r\n");

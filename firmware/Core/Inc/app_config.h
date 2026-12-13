@@ -121,4 +121,8 @@
 /* 调试用：置 1 则跳过 imu_init()（用于排查"一进 I2C 初始化就复位"），正常使用置 0 */
 #define APP_SKIP_IMU            0
 
+/* 诊断用：置 1 时只做串口 + LED 心跳，不初始化任何外设（电机/编码器/IMU/ESP 都不碰）。
+ * 用于二分"是不是某个外设引脚的接线把 NRST 拉低导致复位循环"。正常使用置 0。 */
+#define APP_SAFE_BOOT           0
+
 #endif /* __APP_CONFIG_H */
