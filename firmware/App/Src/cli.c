@@ -87,6 +87,7 @@ static void cmd_help(void)
     uart_port_printf("  motor pins                (read back PWM/dir pins)\r\n");
     uart_port_printf("  led on | off | auto       (check PC13 LED)\r\n");
     uart_port_printf("  enc watch [n]             (encoder pin/level/counter watch)\r\n");
+    uart_port_printf("  cal <mm>                  (compute mm/count from pushed distance)\r\n");
 }
 
 static void cmd_stat(void)
@@ -211,6 +212,52 @@ static void cmd_motor_pins(void)
                      (unsigned)in1, (unsigned)in2, (unsigned)in3, (unsigned)in4,
                      (int)motor_get_left(), (int)motor_get_right(),
                      (unsigned)((MOTOR_TIM->CR1 & 0x01U) ? 1U : 0U));
+}
+
+/* cal <距离mm>：用当前累计脉冲算出 mm/count，并打印可直接粘贴的宏定义。
+ * 用法：yaw0 清零 -> 手推车走已知距离（过程中不需要串口）-> 插线 -> cal 5000 */
+static void cmd_cal(const char *mm_s)
+{
+    int   dist = cli_atoi(mm_s);
+    long  tl   = (long)encoder_total(ENC_LEFT);
+    long  tr   = (long)encoder_total(ENC_RIGHT);
+    long  avg;
+    long  mmpc_x10000;
+
+    if (dist < 100)
+    {
+        uart_port_printf("usage: yaw0 -> push car a known distance -> cal <distance_mm>\r\n");
+        return;
+    }
+    if (tl == 0L && tr == 0L)
+    {
+        uart_port_printf("[cal] totals are 0 -> did you run yaw0 and actually push the car?\r\n");
+        return;
+    }
+
+    avg = (tl + tr) / 2L;
+    if (avg == 0L) { avg = (tl != 0L) ? tl : tr; }
+    if (avg < 0L)  { avg = -avg; }
+
+    mmpc_x10000 = (long)(((int64_t)dist * 10000) / avg);
+
+    uart_port_printf("[cal] distance=%d mm  counts: L=%ld R=%ld  avg=%ld\r\n",
+                     dist, tl, tr, avg);
+    uart_port_printf("[cal] mm/count: L=%ld R=%ld avg=%ld (x0.0001)\r\n",
+                     (long)(tl != 0L ? ((int64_t)dist * 10000 / tl) : 0),
+                     (long)(tr != 0L ? ((int64_t)dist * 10000 / tr) : 0),
+                     mmpc_x10000);
+    if (tl != 0L && tr != 0L)
+    {
+        long d = tl - tr;
+        if (d < 0L) { d = -d; }
+        uart_port_printf("[cal] L/R count diff = %ld/1000 (%ld permille)\r\n",
+                         (long)(d * 1000L / avg), (long)(d * 1000L / avg));
+    }
+    uart_port_printf("[cal] paste into app_config.h:\r\n");
+    uart_port_printf("      #define MM_PER_COUNT_MEASURED   %ld.%04ldf\r\n",
+                     mmpc_x10000 / 10000L, mmpc_x10000 % 10000L);
+    uart_port_printf("[cal] then: yaw0; push 2000 mm; pose  -> x should be ~2000\r\n");
 }
 
 static void cmd_pose(void)
@@ -344,6 +391,7 @@ static void cli_exec(void)
     else if (strcmp(argv[0], "pid") == 0)  { cmd_pid((argc > 1) ? argv[1] : "0",
                                                    (argc > 2) ? argv[2] : "0"); }
     else if (strcmp(argv[0], "mode") == 0) { uart_port_printf("[mode] %s\r\n", mode_name(fsm_mode())); }
+    else if (strcmp(argv[0], "cal") == 0)  { cmd_cal((argc > 1) ? argv[1] : "0"); }
     else if (strcmp(argv[0], "led") == 0)  { cmd_led((argc > 1) ? argv[1] : 0); }
     else if (strcmp(argv[0], "motor") == 0) { g_arg1 = (argc > 2) ? argv[2] : "0";
                                              g_arg2 = (argc > 3) ? argv[3] : "0";
@@ -401,6 +449,7 @@ void cli_watchdog(void)
         if ((millis() - s_bench_ms) > BENCH_PWM_TIMEOUT)
         {
             motor_stop();
+            motor_test_end();          /* 交还电机控制权 */
             s_bench_active = 0;
             uart_port_printf("[pwm] no new command in 5 s -> auto stop\r\n");
         }

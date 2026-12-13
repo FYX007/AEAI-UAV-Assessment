@@ -86,6 +86,8 @@ void control_set_target(float x_mm, float y_mm, float v_max_mmps)
     if (s_v_max > MAX_SPEED_MMPS) { s_v_max = MAX_SPEED_MMPS; }
     s_arrived = 0;
     pid_reset(&s_hdg);
+    pid_reset(&s_spd_l);
+    pid_reset(&s_spd_r);      /* 三个环一起复位，避免带着旧积分起跑 */
     (void)fsm_set(FSM_GOTO);
 }
 
@@ -136,6 +138,18 @@ void control_tick(float dt)
     s_cur_v_r = encoder_speed_mmps(ENC_RIGHT);
     s_cur_yaw = fusion_yaw_deg();
     odom_get(&pose);
+
+    /* 空闲/急停必须彻底关断：
+     * 否则 IMU 航向的微小漂移会经航向环放大成差速指令，速度环积分再把占空比顶到饱和，
+     * 一抬起车（无负载、无摩擦）轮子就会自己转起来（表现为"抬起后某轮回转"）。 */
+    if (fsm_is(FSM_IDLE) || fsm_is(FSM_EMERGENCY))
+    {
+        motor_stop();
+        pid_reset(&s_spd_l);
+        pid_reset(&s_spd_r);
+        pid_reset(&s_hdg);
+        return;
+    }
 
     /* ---------- 1) 位置环：给出期望航向与期望线速度 ---------- */
     switch (fsm_mode())
