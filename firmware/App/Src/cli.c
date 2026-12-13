@@ -83,6 +83,8 @@ static void cmd_help(void)
     uart_port_printf("  help | stat | enc [reset] | imu | pose | yaw0\r\n");
     uart_port_printf("  pwm <L> <R>  (bench only) | stop | pid <id> <val> | mode\r\n");
     uart_port_printf("  motor test | motor dead   (direction+encoder self-test)\r\n");
+    uart_port_printf("  motor raw <L> <R>         (manual duty -1000..1000)\r\n");
+    uart_port_printf("  motor pins                (read back PWM/dir pins)\r\n");
     uart_port_printf("  led on | off | auto       (check PC13 LED)\r\n");
     uart_port_printf("  enc watch [n]             (encoder pin/level/counter watch)\r\n");
 }
@@ -171,6 +173,46 @@ static void cmd_enc_watch(const char *n_s)
     uart_port_printf("enc watch done\r\n");
 }
 
+/* motor raw <L> <R>：接管电机，直接给占空比（-1000~1000）。
+ * 用 motor_test_begin() 让控制环不再覆盖；5 s 无新指令由 cli_watchdog 自动停车。 */
+static void cmd_motor_raw(const char *l_s, const char *r_s)
+{
+    int li = cli_atoi(l_s);
+    int ri = cli_atoi(r_s);
+
+    if (li > MOTOR_PWM_MAX)  { li = MOTOR_PWM_MAX; }
+    if (li < -MOTOR_PWM_MAX) { li = -MOTOR_PWM_MAX; }
+    if (ri > MOTOR_PWM_MAX)  { ri = MOTOR_PWM_MAX; }
+    if (ri < -MOTOR_PWM_MAX) { ri = -MOTOR_PWM_MAX; }
+
+    motor_test_begin();                 /* 控制环让位 */
+    motor_set_bench((int16_t)li, (int16_t)ri);
+    s_bench_active = 1;
+    s_bench_ms = millis();
+    uart_port_printf("[motor] raw L=%d R=%d applied (5 s auto-stop, 'stop' to end)\r\n", li, ri);
+}
+
+/* motor pins：回读 PWM 比较值、方向脚电平、定时器是否在跑。
+ * 判读：给了占空比后 CCR 应该变大、方向脚应有电平翻转；
+ *       若 CCR=0 -> PWM 没写进寄存器（固件问题）；若 CCR 对但 IN 全 0 -> 方向脚没输出。 */
+static void cmd_motor_pins(void)
+{
+    uint8_t in1 = GPIO_ReadOutputDataBit(MOTOR_L_PORT, MOTOR_L_IN1);
+    uint8_t in2 = GPIO_ReadOutputDataBit(MOTOR_L_PORT, MOTOR_L_IN2);
+    uint8_t in3 = GPIO_ReadOutputDataBit(MOTOR_R_PORT, MOTOR_R_IN3);
+    uint8_t in4 = GPIO_ReadOutputDataBit(MOTOR_R_PORT, MOTOR_R_IN4);
+
+    uart_port_printf("[pins] TIM4 CR1=%u  CCR1=%u CCR2=%u  ARR=%u\r\n",
+                     (unsigned)(MOTOR_TIM->CR1 & 0x01U),
+                     (unsigned)TIM_GetCapture1(MOTOR_TIM),
+                     (unsigned)TIM_GetCapture2(MOTOR_TIM),
+                     (unsigned)MOTOR_TIM->ARR);
+    uart_port_printf("[pins] IN1=%u IN2=%u IN3=%u IN4=%u | applied L=%d R=%d | TIM4 EN=%u\r\n",
+                     (unsigned)in1, (unsigned)in2, (unsigned)in3, (unsigned)in4,
+                     (int)motor_get_left(), (int)motor_get_right(),
+                     (unsigned)((MOTOR_TIM->CR1 & 0x01U) ? 1U : 0U));
+}
+
 static void cmd_pose(void)
 {
     pose_t p;
@@ -236,6 +278,9 @@ static void cmd_led(const char *arg)
 }
 
 /* motor test / motor dead：电机方向 + 编码器自检 */
+static const char *g_arg1 = "0";
+static const char *g_arg2 = "0";
+
 static void cmd_motor(const char *sub)
 {
     if (sub == 0)
@@ -250,6 +295,14 @@ static void cmd_motor(const char *sub)
     else if (strcmp(sub, "dead") == 0)
     {
         motor_test_start_deadzone();
+    }
+    else if (strcmp(sub, "raw") == 0)
+    {
+        cmd_motor_raw(g_arg1, g_arg2);
+    }
+    else if (strcmp(sub, "pins") == 0)
+    {
+        cmd_motor_pins();
     }
     else
     {
@@ -292,7 +345,9 @@ static void cli_exec(void)
                                                    (argc > 2) ? argv[2] : "0"); }
     else if (strcmp(argv[0], "mode") == 0) { uart_port_printf("[mode] %s\r\n", mode_name(fsm_mode())); }
     else if (strcmp(argv[0], "led") == 0)  { cmd_led((argc > 1) ? argv[1] : 0); }
-    else if (strcmp(argv[0], "motor") == 0) { cmd_motor((argc > 1) ? argv[1] : 0); }
+    else if (strcmp(argv[0], "motor") == 0) { g_arg1 = (argc > 2) ? argv[2] : "0";
+                                             g_arg2 = (argc > 3) ? argv[3] : "0";
+                                             cmd_motor((argc > 1) ? argv[1] : 0); }
     else { uart_port_printf("[cli] unknown: %s (try help)\r\n", argv[0]); }
 }
 
