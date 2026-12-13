@@ -1,20 +1,20 @@
 /**
  * @file    app_config.h
- * @brief   全局硬件映射与可调参数（改引脚/限幅/整定值只改这里）
- * @note    目标 MCU：STM32F103RCT6（高密度，256K Flash / 48K RAM，72 MHz）
+ * @brief   鍏ㄥ眬纭欢鏄犲皠涓庡彲璋冨弬鏁帮紙鏀瑰紩鑴?闄愬箙/鏁村畾鍊煎彧鏀硅繖閲岋級
+ * @note    鐩爣 MCU锛歋TM32F103RCT6锛堥珮瀵嗗害锛?56K Flash / 48K RAM锛?2 MHz锛?
  */
 #ifndef __APP_CONFIG_H
 #define __APP_CONFIG_H
 
-/* ========================= 时钟 ========================= */
+/* ========================= 鏃堕挓 ========================= */
 #define HSE_VALUE_HZ            8000000U
 #define SYSCLK_HZ               72000000U
-#define TICK_HZ                 1000U        /* SysTick 1 ms 时基 */
+#define TICK_HZ                 1000U        /* SysTick 1 ms 鏃跺熀 */
 
-/* ========================= 电机 / PWM =========================
- * L298N：ENA(左)←TIM4_CH1(PB6)  ENB(右)←TIM4_CH2(PB7)
- *        IN1=PB12 IN2=PB13 (左)  IN3=PB14 IN4=PB15 (右)
- * PWM 16 kHz：72 MHz / (ARR+1) = 16 kHz -> ARR = 4499
+/* ========================= 鐢垫満 / PWM =========================
+ * L298N锛欵NA(宸?鈫怲IM4_CH1(PB6)  ENB(鍙?鈫怲IM4_CH2(PB7)
+ *        IN1=PB12 IN2=PB13 (宸?  IN3=PB14 IN4=PB15 (鍙?
+ * PWM 16 kHz锛?2 MHz / (ARR+1) = 16 kHz -> ARR = 4499
  */
 #define MOTOR_TIM               TIM4
 #define MOTOR_TIM_CLK           RCC_APB1Periph_TIM4
@@ -28,47 +28,47 @@
 #define MOTOR_R_IN3             GPIO_Pin_14
 #define MOTOR_R_IN4             GPIO_Pin_15
 
-#define MOTOR_PWM_MAX           1000        /* 归一化占空比上限（千分比） */
-#define MOTOR_DEADZONE          120         /* 死区：低于此占空比不出力 */
-#define MOTOR_SLEW_PER_MS       8           /* 占空比斜坡限幅（防冲击电流） */
+#define MOTOR_PWM_MAX           1000        /* 褰掍竴鍖栧崰绌烘瘮涓婇檺锛堝崈鍒嗘瘮锛?*/
+#define MOTOR_DEADZONE          120         /* 姝诲尯锛氫綆浜庢鍗犵┖姣斾笉鍑哄姏 */
+#define MOTOR_SLEW_PER_MS       8           /* 鍗犵┖姣旀枩鍧￠檺骞咃紙闃插啿鍑荤數娴侊級 */
 
-/* ========================= 编码器 =========================
- * 左：TIM2_CH1/CH2 = PA0/PA1     右：TIM3_CH1/CH2 = PA6/PA7
- * 编码器接口模式（TI1+TI2 双边沿，4 倍频）
+/* ========================= 缂栫爜鍣?=========================
+ * 宸︼細TIM2_CH1/CH2 = PA0/PA1     鍙筹細TIM3_CH1/CH2 = PA6/PA7
+ * 缂栫爜鍣ㄦ帴鍙ｆā寮忥紙TI1+TI2 鍙岃竟娌匡紝4 鍊嶉锛?
  */
 #define ENC_L_TIM               TIM2
 #define ENC_R_TIM               TIM3
-#define ENC_GEAR_RATIO          30.0f       /* 减速比 1:30（JGB520-333rpm） */
-#define ENC_PPR                 11.0f       /* 电机尾轴编码器线数 */
-#define ENC_QUADRATURE          4.0f        /* 4 倍频 */
-/* 每转（轮轴）计数 = PPR * 减速比 * 倍频 = 1320（理论值） */
+#define ENC_GEAR_RATIO          30.0f       /* 鍑忛€熸瘮 1:30锛圝GB520-333rpm锛?*/
+#define ENC_PPR                 11.0f       /* 鐢垫満灏捐酱缂栫爜鍣ㄧ嚎鏁?*/
+#define ENC_QUADRATURE          4.0f        /* 4 鍊嶉 */
+/* 姣忚浆锛堣疆杞达級璁℃暟 = PPR * 鍑忛€熸瘮 * 鍊嶉 = 1320锛堢悊璁哄€硷級 */
 #define ENC_CPR                 (ENC_PPR * ENC_GEAR_RATIO * ENC_QUADRATURE)
 #define WHEEL_DIAMETER_MM       65.0f
 #define WHEEL_CIRC_MM           (3.14159265f * WHEEL_DIAMETER_MM)
 
-/* 理论 mm/count（未标定前使用） */
+/* 鐞嗚 mm/count锛堟湭鏍囧畾鍓嶄娇鐢級 */
 #define MM_PER_COUNT_THEORY     (WHEEL_CIRC_MM / ENC_CPR)
 
-/* 实测标定值（mm/count）：推车 5 m 后填这里，0.0f = 还没标定。
- * 标定流程见 docs/桌面联调剧本.md §3：
- *   enc reset -> 直推 5 m -> enc 读累计脉冲 -> mm/count = 5000 / counts */
+/* 瀹炴祴鏍囧畾鍊硷紙mm/count锛夛細鎺ㄨ溅 5 m 鍚庡～杩欓噷锛?.0f = 杩樻病鏍囧畾銆?
+ * 鏍囧畾娴佺▼瑙?docs/妗岄潰鑱旇皟鍓ф湰.md 搂3锛?
+ *   enc reset -> 鐩存帹 5 m -> enc 璇荤疮璁¤剦鍐?-> mm/count = 5000 / counts */
 #define MM_PER_COUNT_MEASURED   0.0f
 
 #define MM_PER_COUNT            ((MM_PER_COUNT_MEASURED > 0.0f) ? MM_PER_COUNT_MEASURED : MM_PER_COUNT_THEORY)
-#define ENC_WINDOW_MS           10U         /* M 法测速窗口 */
+#define ENC_WINDOW_MS           10U         /* M 娉曟祴閫熺獥鍙?*/
 
-/* ========================= IMU（MPU6050，软件 I2C） ========================= */
-#define IMU_I2C_ADDR            0xD0U       /* 7bit 0x68 左移 */
+/* ========================= IMU锛圡PU6050锛岃蒋浠?I2C锛?========================= */
+#define IMU_I2C_ADDR            0xD0U       /* 7bit 0x68 宸︾Щ */
 #define IMU_SCL_PORT            GPIOB
 #define IMU_SCL_PIN             GPIO_Pin_10
 #define IMU_SDA_PORT            GPIOB
 #define IMU_SDA_PIN             GPIO_Pin_11
-#define IMU_I2C_DELAY_US        3U          /* 约 100 kHz */
-#define IMU_CALIB_MS            2000U       /* 上电静止零偏标定 */
+#define IMU_I2C_DELAY_US        3U          /* 绾?100 kHz */
+#define IMU_CALIB_MS            2000U       /* 涓婄數闈欐闆跺亸鏍囧畾 */
 
-/* ========================= 通信 =========================
- * ESP8266：USART2 PA2(TX)/PA3(RX)，RST=PB0，CH_PD=PB1
- * 调试串口：USART1 PA9(TX)/PA10(RX)
+/* ========================= 閫氫俊 =========================
+ * ESP8266锛歎SART2 PA2(TX)/PA3(RX)锛孯ST=PB0锛孋H_PD=PB1
+ * 璋冭瘯涓插彛锛歎SART1 PA9(TX)/PA10(RX)
  */
 #define ESP_UART                USART2
 #define ESP_BAUDRATE            115200U
@@ -80,17 +80,17 @@
 #define DBG_UART                USART1
 #define DBG_BAUDRATE            115200U
 
-/* WiFi / TCP 目标（地面站作 TCP Server） */
+/* WiFi / TCP 鐩爣锛堝湴闈㈢珯浣?TCP Server锛?*/
 #define WIFI_SSID               "AEAI-CAR"
 #define WIFI_PASSWORD           "12345678"
 #define TCP_SERVER_IP           "192.168.4.2"
 #define TCP_SERVER_PORT         8899
 
-/* ========================= 控制参数（Q 值整定起点） ========================= */
-#define LOOP_SPEED_HZ           50U         /* 速度环 50 Hz */
-#define LOOP_CONTROL_HZ         50U         /* 航向环 50 Hz */
-#define LOOP_TELEMETRY_HZ       20U         /* 遥测 20 Hz -> 50 ms */
-#define LOOP_GOTO_HZ            20U         /* 位置环 20 Hz */
+/* ========================= 鎺у埗鍙傛暟锛圦 鍊兼暣瀹氳捣鐐癸級 ========================= */
+#define LOOP_SPEED_HZ           50U         /* 閫熷害鐜?50 Hz */
+#define LOOP_CONTROL_HZ         50U         /* 鑸悜鐜?50 Hz */
+#define LOOP_TELEMETRY_HZ       20U         /* 閬ユ祴 20 Hz -> 50 ms */
+#define LOOP_GOTO_HZ            20U         /* 浣嶇疆鐜?20 Hz */
 
 #define DEFAULT_CRUISE_MMPS     200.0f
 #define MAX_SPEED_MMPS          600.0f
@@ -104,25 +104,25 @@
 #define HDG_KI_Q8               26
 #define HDG_KD_Q8               0
 
-/* ========================= 上下限 ========================= */
-#define LINK_TIMEOUT_MS         1000U       /* 1 s 无帧 -> 停车 */
+/* ========================= 涓婁笅闄?========================= */
+#define LINK_TIMEOUT_MS         1000U       /* 1 s 鏃犲抚 -> 鍋滆溅 */
 #define TELEMETRY_TX_BUF        96U
-#define UART_RING_SIZE          512U        /* 2 的幂 */
+#define UART_RING_SIZE          512U        /* 2 鐨勫箓 */
 
-/* ========================= 桌面调试模式 =========================
- * APP_BENCH_MODE = 1 时：
- *   1. control_tick 不再写电机（避免没电池/架空时控制量乱输出）；
- *   2. 允许调试串口的 `pwm <L> <R>` 指令直接驱动电机（5 s 无新指令自动停车）；
- *   3. 其余功能（IMU、编码器、遥测、命令行）全部照常，便于有线联调与标定。
- * 正式装车/验收时置回 0。
+/* ========================= 妗岄潰璋冭瘯妯″紡 =========================
+ * APP_BENCH_MODE = 1 鏃讹細
+ *   1. control_tick 涓嶅啀鍐欑數鏈猴紙閬垮厤娌＄數姹?鏋剁┖鏃舵帶鍒堕噺涔辫緭鍑猴級锛?
+ *   2. 鍏佽璋冭瘯涓插彛鐨?`pwm <L> <R>` 鎸囦护鐩存帴椹卞姩鐢垫満锛? s 鏃犳柊鎸囦护鑷姩鍋滆溅锛夛紱
+ *   3. 鍏朵綑鍔熻兘锛圛MU銆佺紪鐮佸櫒銆侀仴娴嬨€佸懡浠よ锛夊叏閮ㄧ収甯革紝渚夸簬鏈夌嚎鑱旇皟涓庢爣瀹氥€?
+ * 姝ｅ紡瑁呰溅/楠屾敹鏃剁疆鍥?0銆?
  */
 #define APP_BENCH_MODE          0
 
-/* 调试用：置 1 则跳过 imu_init()（用于排查"一进 I2C 初始化就复位"），正常使用置 0 */
+/* 璋冭瘯鐢細缃?1 鍒欒烦杩?imu_init()锛堢敤浜庢帓鏌?涓€杩?I2C 鍒濆鍖栧氨澶嶄綅"锛夛紝姝ｅ父浣跨敤缃?0 */
 #define APP_SKIP_IMU            0
 
-/* 诊断用：置 1 时只做串口 + LED 心跳，不初始化任何外设（电机/编码器/IMU/ESP 都不碰）。
- * 用于二分"是不是某个外设引脚的接线把 NRST 拉低导致复位循环"。正常使用置 0。 */
+/* 璇婃柇鐢細缃?1 鏃跺彧鍋氫覆鍙?+ LED 蹇冭烦锛屼笉鍒濆鍖栦换浣曞璁撅紙鐢垫満/缂栫爜鍣?IMU/ESP 閮戒笉纰帮級銆?
+ * 鐢ㄤ簬浜屽垎"鏄笉鏄煇涓璁惧紩鑴氱殑鎺ョ嚎鎶?NRST 鎷変綆瀵艰嚧澶嶄綅寰幆"銆傛甯镐娇鐢ㄧ疆 0銆?*/
 #define APP_SAFE_BOOT           0
 
 #endif /* __APP_CONFIG_H */
