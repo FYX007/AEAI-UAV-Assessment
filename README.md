@@ -74,7 +74,9 @@ python tools/protocol_selftest.py
 .\check_all.ps1 -Uv4 'D:\Keil_v5\UV4\UV4.exe' -Python 'py -3.12'   # 路径不同时这样传
 ```
 
-它会依次做：固件编译（0 error/0 warning）→ 协议自检 → 链路闭环自检 → 导入静态检查。
+它会依次做：调试器驱动自检 → 固件编译（0 error/0 warning）→ 协议自检 → 链路闭环自检 → 导入静态检查。
+
+烧录报 `not found` / `invalid debug dll` 时，先退出 Keil，再执行 `.\fix_keil_stlink.ps1`。
 
 ### 4) 接真车
 
