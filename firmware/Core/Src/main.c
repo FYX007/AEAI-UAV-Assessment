@@ -111,6 +111,8 @@ static void board_init(void)
 
 int main(void)
 {
+    uint8_t i;
+
     /* 1) 基础时基（SystemInit 已在启动文件里把 HCLK 配到 72 MHz） */
     delay_init();
     board_init();
@@ -119,6 +121,22 @@ int main(void)
     motor_init();
     encoder_init();
     uart_port_init();
+
+    /* 2.5) 上电横幅：USART1 与 USART2 同时发 3 遍。
+     * 目的：不管 USB-TTL 接的是调试口(PA9/PA10) 还是通信口(PA2/PA3)，
+     *       都能立刻看到输出，避免"烧录成功但串口没字"时无从下手。
+     * 同时也打印 SystemCoreClock：72000000 说明 HSE+PLL 正常，
+     * 如果是 8000000 说明外部晶振没起振（回落到了内部 HSI）。 */
+    for (i = 0; i < 3U; i++)
+    {
+        uart_port_printf("\r\n==== AEAI car boot ==== (%u/3)\r\n", (unsigned)(i + 1U));
+        uart_port_printf("sysclk=%u Hz  bench=%u\r\n",
+                         (unsigned)SystemCoreClock, (unsigned)APP_BENCH_MODE);
+        (void)uart_port_write(UART_ESP, (const uint8_t *)"\r\n[UART2] AEAI car boot\r\n", 23U);
+        uart_port_poll();                 /* 立刻把 DMA 推起来 */
+        delay_ms(120);
+        uart_port_poll();
+    }
 
     /* 3) 传感器（imu_init 内部做 2 s 静止零偏标定，必须先保证车不动） */
     (void)imu_init();
@@ -134,7 +152,7 @@ int main(void)
     cli_init();
     esp_init();
 
-    uart_port_printf("\r\n==== AEAI car boot ====\r\n");
+    uart_port_printf("\r\n---- init done ----\r\n");
     uart_port_printf("imu=%u cpr=%d mm/count=%d/10000 bench=%u\r\n",
                      (unsigned)imu_is_ok(),
                      (int)(ENC_CPR),
