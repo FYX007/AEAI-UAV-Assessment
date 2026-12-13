@@ -26,4 +26,11 @@ void motor_update(void);        /* 在主循环调用：执行斜坡限幅并写
 int16_t motor_get_left(void);
 int16_t motor_get_right(void);
 
+/* ---- 自检接管（电机/编码器自检程序用） ----
+ * motor_test_begin() 之后，控制环的 motor_set() 被忽略，
+ * 只有 motor_set_bench() 能驱动电机，避免自检时被控制环覆盖。 */
+void    motor_test_begin(void);
+void    motor_test_end(void);
+uint8_t motor_test_active(void);
+
 #endif

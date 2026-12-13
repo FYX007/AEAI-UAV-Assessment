@@ -25,6 +25,7 @@
 #include "fsm.h"
 #include "link.h"
 #include "cli.h"
+#include "motor_test.h"
 #include "scheduler.h"
 
 static imu_data_t s_imu;
@@ -150,6 +151,7 @@ int main(void)
     (void)sched_add(link_task_20hz, 50U);
     (void)sched_add(task_health,  500U);
     (void)sched_add(cli_watchdog, 100U);      /* 桌面模式 pwm 超时自动停车 */
+    (void)sched_add(motor_test_poll, 10U);    /* 电机/编码器自检状态机 */
 
     /* 6) 主循环 */
     while (1)

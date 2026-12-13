@@ -75,9 +75,17 @@ USART1（PA9/PA10，115200，8N1）连 USB-TTL，任意串口助手都能用（�
 | `stop` | 立即停车 |
 | `pid <id> <val>` | 在线改参数（id 1–5，val 为 Q8.8；见协议文档 §4.3） |
 | `mode` | 打印状态机模式 |
+| `motor test` | **电机方向 + 编码器自检**（逐轮正反转，自动判定） |
+| `motor dead` | 起转占空比扫描（校准 `MOTOR_DEADZONE`） |
 
 > 控制台输出全为 **ASCII**：中文进入字符串字面量会让 Keil AC5 报
 > `warning #870-D: invalid multibyte character sequence`，串口助手里也会乱码。
+
+## 电机/编码器自检（`motor test`）
+
+轮子架空后，串口里敲 `motor test`：程序会让左右轮各正/反转 900 ms，读编码器增量并判定
+`OK / ENC REVERSED / NO ENC SIGNAL / INCONSISTENT`，同时给出修复建议。详见
+`../docs/电机与编码器自检.md`。安全设计：3 s 倒计时、30% 占空比、45 s 超时、`stop` 随时中止。
 
 ## 桌面调试模式（`APP_BENCH_MODE`）
 

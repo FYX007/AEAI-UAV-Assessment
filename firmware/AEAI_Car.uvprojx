@@ -429,6 +429,10 @@
               <FileName>cli.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\App\Src\cli.c</FilePath>
+            </File>            <File>
+              <FileName>motor_test.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\App\Src\motor_test.c</FilePath>
             </File>
           </Files>
         </Group>

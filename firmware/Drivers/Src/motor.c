@@ -106,6 +106,8 @@ static void motor_apply(int is_left, int16_t duty)
     }
 }
 
+static uint8_t s_test_override;     /* 1 = 自检接管，控制环的 motor_set 无效 */
+
 #if APP_BENCH_MODE
 /* 桌面调试模式：控制环的输出被丢弃，电机只接受 motor_set_bench() 的指令。
  * 这样没电池/车架空时，控制环算得再离谱也不会让轮子乱转。 */
@@ -117,10 +119,15 @@ void motor_set(int16_t left, int16_t right)
 #else
 void motor_set(int16_t left, int16_t right)
 {
+    if (s_test_override != 0U) { return; }   /* 自检程序接管电机 */
     s_l.target = left;
     s_r.target = right;
 }
 #endif
+
+void motor_test_begin(void) { s_test_override = 1; }
+void motor_test_end(void)   { s_test_override = 0; }
+uint8_t motor_test_active(void) { return s_test_override; }
 
 void motor_set_bench(int16_t left, int16_t right)
 {

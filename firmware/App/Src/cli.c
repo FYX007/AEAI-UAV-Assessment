@@ -33,6 +33,7 @@
 #include "imu_fusion.h"
 #include "esp8266.h"
 #include "protocol.h"
+#include "motor_test.h"
 #include <string.h>
 
 #define CLI_LINE_MAX        96U
@@ -80,6 +81,7 @@ static void cmd_help(void)
     uart_port_printf("commands:\r\n");
     uart_port_printf("  help | stat | enc [reset] | imu | pose | yaw0\r\n");
     uart_port_printf("  pwm <L> <R>  (bench only) | stop | pid <id> <val> | mode\r\n");
+    uart_port_printf("  motor test | motor dead   (direction+encoder self-test)\r\n");
 }
 
 static void cmd_stat(void)
@@ -189,6 +191,28 @@ static void cmd_pid(const char *id_s, const char *val_s)
     uart_port_printf("[pid] id=%d val=%d applied\r\n", id, val);
 }
 
+/* motor test / motor dead：电机方向 + 编码器自检 */
+static void cmd_motor(const char *sub)
+{
+    if (sub == 0)
+    {
+        uart_port_printf("usage: motor test | motor dead\r\n");
+        return;
+    }
+    if (strcmp(sub, "test") == 0)
+    {
+        motor_test_start_dir();
+    }
+    else if (strcmp(sub, "dead") == 0)
+    {
+        motor_test_start_deadzone();
+    }
+    else
+    {
+        uart_port_printf("[motor] unknown sub: %s (use test | dead)\r\n", sub);
+    }
+}
+
 /* ---------------- 分发 ---------------- */
 static void cli_exec(void)
 {
@@ -216,10 +240,12 @@ static void cli_exec(void)
     else if (strcmp(argv[0], "yaw0") == 0) { cmd_yaw0(); }
     else if (strcmp(argv[0], "pwm") == 0)  { cmd_pwm((argc > 1) ? argv[1] : "0",
                                                    (argc > 2) ? argv[2] : "0"); }
-    else if (strcmp(argv[0], "stop") == 0) { motor_stop(); s_bench_active = 0; uart_port_printf("[stop] ok\r\n"); }
+    else if (strcmp(argv[0], "stop") == 0) { motor_test_cancel(); motor_stop(); s_bench_active = 0;
+                                             uart_port_printf("[stop] ok\r\n"); }
     else if (strcmp(argv[0], "pid") == 0)  { cmd_pid((argc > 1) ? argv[1] : "0",
                                                    (argc > 2) ? argv[2] : "0"); }
     else if (strcmp(argv[0], "mode") == 0) { uart_port_printf("[mode] %s\r\n", mode_name(fsm_mode())); }
+    else if (strcmp(argv[0], "motor") == 0) { cmd_motor((argc > 1) ? argv[1] : 0); }
     else { uart_port_printf("[cli] unknown: %s (try help)\r\n", argv[0]); }
 }
 
