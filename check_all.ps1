@@ -59,6 +59,28 @@ if ((Test-Path $proj) -and (Test-Path $Uv4)) {
         }
     }
 
+    # 器件 / 密度宏 / Flash 算法 三者必须一致，否则会出现 Contents mismatch 或跑飞
+    $dev = if ($xml -match '<Device>([^<]+)</Device>') { $matches[1] } else { '' }
+    $def = if ($xml -match '<Define>([^<]*)</Define>') { $matches[1] } else { '' }
+    $algo = if ($xml -match 'FF0([A-Za-z0-9_]+) -FS') { $matches[1] } else { '' }
+    $expect = @{
+        'STM32F103C8' = @{ Macro = 'STM32F10X_MD'; Algo = 'STM32F10x_128' }
+        'STM32F103RC' = @{ Macro = 'STM32F10X_HD'; Algo = 'STM32F10x_512' }
+    }
+    if ($expect.ContainsKey($dev)) {
+        $e = $expect[$dev]
+        $okMacro = $def -like ('*' + $e.Macro + '*')
+        $okAlgo  = $algo -eq $e.Algo
+        if ($okMacro -and $okAlgo) {
+            Write-Host "[ OK ] 器件一致性: $dev / $($e.Macro) / $($e.Algo)" -ForegroundColor Green
+        } else {
+            Write-Host "[FAIL] 器件一致性: Device=$dev Define=$def Algo=$algo（应为 $($e.Macro) / $($e.Algo)）" -ForegroundColor Red
+            $code = 1
+        }
+    } else {
+        Write-Host "[WARN] 未知器件 $dev，跳过一致性检查" -ForegroundColor Yellow
+    }
+
     if (Test-Path $optx) {
         $pm = [regex]::Match((Get-Content $optx -Raw), '<pMon>([^<]*)</pMon>')
         if ($pm.Success -and $pm.Groups[1].Value.Trim() -ne '') {

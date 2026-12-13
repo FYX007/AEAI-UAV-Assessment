@@ -77,6 +77,7 @@ python tools/protocol_selftest.py
 它会依次做：调试器驱动自检 → 固件编译（0 error/0 warning）→ 协议自检 → 链路闭环自检 → 导入静态检查。
 
 烧录报 `not found` / `invalid debug dll` 时，先退出 Keil，再执行 `.\fix_keil_stlink.ps1`。
+换板子（C8 ↔ RCT6）时执行 `.\switch_mcu.ps1 -Mcu C8` 或 `-Mcu RC`，自动对齐器件/宏/启动文件/Flash 算法。
 
 ### 4) 接真车
 
@@ -88,7 +89,7 @@ python tools/protocol_selftest.py
 
 | 器件 | 选型 | 说明 |
 |---|---|---|
-| 控制板 | STM32F103RCT6 | 256 KB Flash / 48 KB RAM，72 MHz |
+| 控制板 | **STM32F103C8T6**（实际板；任务书推荐下限为 RCT6） | 64 KB Flash / 20 KB RAM，72 MHz；当前固件 34.4 KB / 4.8 KB |
 | 驱动 | L298N | PWM 16 kHz（避开人耳啸叫），两路 PWM + 四个方向脚 |
 | 电机 | JGB520-333rpm 带编码器 ×2 | 编码器接定时器编码器模式（4 倍频） |
 | 姿态 | MPU6050（软 I2C） | 自写一阶互补滤波得到航向；静止 2 s 零偏标定 |
