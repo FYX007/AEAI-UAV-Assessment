@@ -107,7 +107,12 @@ static void esp_handle_line(void)
     switch (s_state)
     {
     case ESP_ST_WAIT_READY:
-        if (line_has("ready")) { esp_goto(ESP_ST_ATE0); }
+        /* "ready" 只在模块被复位后打印；若 RST 直接接 3.3 V，模块不会复位，
+         * 这时靠主动发 "AT" 得到 "OK" 来确认它活着（两种接线都能起来）。 */
+        if (line_has("ready") || line_has("OK") || line_has("ERROR"))
+        {
+            esp_goto(ESP_ST_ATE0);
+        }
         break;
 
     case ESP_ST_ATE0:
@@ -288,7 +293,15 @@ void esp_poll(uint32_t now_ms)
         break;
 
     case ESP_ST_WAIT_READY:
-        s_cmd_sent = 1;                 /* 被动等待模块自己打印 ready，超时由顶部统一处理 */
+        /* 每 500 ms 主动探一次；超时/重试由函数顶部的统一逻辑处理 */
+        if (elapsed > 500U)
+        {
+            esp_send_cmd("AT\r\n");
+        }
+        else
+        {
+            s_cmd_sent = 1;
+        }
         break;
 
     case ESP_ST_ATE0:
