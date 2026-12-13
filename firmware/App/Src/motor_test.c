@@ -26,10 +26,10 @@
 #define MT_POLL_MS          10U
 #define MT_WARN_MS          3000U       /* 先倒计时 3 s，让人来得及把轮子架空 */
 #define MT_TIMEOUT_MS       45000U      /* 总超时兜底 */
-#define MT_DIR_DUTY         300         /* 30% 占空比，够慢够安全 */
-#define MT_DIR_RUN_MS       900U
+#define MT_DIR_DUTY         500         /* 50% 占空比：低速电机也能产生足够脉冲 */
+#define MT_DIR_RUN_MS       1200U       /* 1.2 s：给慢速轮子足够转数 */
 #define MT_DIR_PAUSE_MS     400U
-#define MT_ENC_MIN          80L         /* 判定「确实转了」的最小计数 */
+#define MT_ENC_MIN          150L        /* 判定「确实转了」的最小计数 */
 #define MT_CROSS_MIN        120L        /* 判定「另一轮也转了」的阈值 */
 
 #define MT_DEAD_MIN_CNT     20L
@@ -162,6 +162,10 @@ static void dir_report(void)
     uart_port_printf("LEFT  | %+10ld   | %+10ld   | %s\r\n", (long)fl, (long)bl, vl);
     uart_port_printf("RIGHT | %+10ld   | %+10ld   | %s\r\n", (long)fr, (long)br, vr);
     uart_port_printf("----------------------------------------------------------\r\n");
+    uart_port_printf("rot est  : L=%ld rev  R=%ld rev   (per %u ms window)\r\n",
+                     (long)((fl * 100L) / (long)ENC_CPR),
+                     (long)((fr * 100L) / (long)ENC_CPR),
+                     (unsigned)MT_DIR_RUN_MS);
     uart_port_printf("speed est: L=%ld mm/s  R=%ld mm/s  (mm/count=%ld/10000)\r\n",
                      (long)((fl * MM_PER_COUNT) * 1000.0f / MT_DIR_RUN_MS),
                      (long)((fr * MM_PER_COUNT) * 1000.0f / MT_DIR_RUN_MS),
