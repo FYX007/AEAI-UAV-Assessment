@@ -115,7 +115,7 @@
           <SimDlgDllArguments>-pCM3</SimDlgDllArguments>
           <TargetDllName>STLink\ST-LINKIII-KEIL_SWO.dll</TargetDllName>
           <TargetDllArguments></TargetDllArguments>
-          <TargetDlgDll>DCM.DLL</TargetDlgDll>
+          <TargetDlgDll>TCM.DLL</TargetDlgDll>
           <TargetDlgDllArguments>-pCM3</TargetDlgDllArguments>
         </DllOption>
         <DebugOption>

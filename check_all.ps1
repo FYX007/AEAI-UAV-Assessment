@@ -45,6 +45,17 @@ if ((Test-Path $proj) -and (Test-Path $Uv4)) {
             $code = 1
         }
     }
+    # 目标侧对话框 DLL 必须是 TCM.DLL（写成 DCM.DLL 会报 "invalid debug dll"）
+    $md = [regex]::Match($xml, '<TargetDlgDll>([^<]+)</TargetDlgDll>')
+    if ($md.Success) {
+        $val = $md.Groups[1].Value.Trim()
+        if ($val -eq 'TCM.DLL' -and (Test-Path (Join-Path $armDir 'BIN\TCM.DLL'))) {
+            Write-Host "[ OK ] TargetDlgDll = $val" -ForegroundColor Green
+        } else {
+            Write-Host "[FAIL] TargetDlgDll = $val  (必须是 TCM.DLL，否则报 invalid debug dll)" -ForegroundColor Red
+            $code = 1
+        }
+    }
 } else {
     Write-Host "跳过：找不到工程文件或 UV4（用 -Uv4 指定）" -ForegroundColor Yellow
 }
