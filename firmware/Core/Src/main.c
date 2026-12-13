@@ -127,6 +127,21 @@ static void task_health(void)
 
 /* ---------------- 初始化 ---------------- */
 
+/* 打印并清除本次复位的原因：能直接区分"看门狗复位/引脚复位/上电/软件复位"。
+ * 反复打印横幅 = 复位循环，这一行就是判据。 */
+static void print_reset_reason(void)
+{
+    uart_port_printf("[rst] reason:");
+    if (RCC_GetFlagStatus(RCC_FLAG_PORRST) != RESET)  { uart_port_printf(" POR(power-on)"); }
+    if (RCC_GetFlagStatus(RCC_FLAG_PINRST) != RESET)  { uart_port_printf(" PIN(nRST)"); }
+    if (RCC_GetFlagStatus(RCC_FLAG_SFTRST) != RESET)  { uart_port_printf(" SW"); }
+    if (RCC_GetFlagStatus(RCC_FLAG_IWDGRST) != RESET) { uart_port_printf(" IWDG(watchdog)"); }
+    if (RCC_GetFlagStatus(RCC_FLAG_WWDGRST) != RESET) { uart_port_printf(" WWDG"); }
+    if (RCC_GetFlagStatus(RCC_FLAG_LPWRRST) != RESET) { uart_port_printf(" LPWR"); }
+    uart_port_printf("\r\n");
+    RCC_ClearFlag();
+}
+
 static void board_init(void)
 {
     GPIO_InitTypeDef gpio;
@@ -153,6 +168,8 @@ int main(void)
     encoder_init();
     uart_port_init();
 
+    print_reset_reason();   /* 先报复位原因，再看后面走到哪 */
+
     /* 2.5) 上电横幅：USART1 与 USART2 同时发 3 遍。
      * 目的：不管 USB-TTL 接的是调试口(PA9/PA10) 还是通信口(PA2/PA3)，
      *       都能立刻看到输出，避免"烧录成功但串口没字"时无从下手。
@@ -169,12 +186,16 @@ int main(void)
         uart_port_poll();
     }
 
-    /* 3) 传感器（imu_init 内部做 2 s 静止零偏标定，必须先保证车不动） */
+    /* 3) 传感器（imu_init 内部做 2 s 静止零偏标定，必须先保证车不动）
+     *    这块最耗时（约 3 s）：若复位循环发生在这里，最后看到的就是 "[init] imu start"。 */
+    uart_port_printf("[init] imu start (~3 s: i2c + gyro calib)\r\n");
     (void)imu_init();
+    uart_port_printf("[init] imu done ok=%u\r\n", (unsigned)imu_is_ok());
     fusion_init();
     fusion_set_yaw(0.0f);
 
     /* 4) 应用层 */
+    uart_port_printf("[init] app start\r\n");
     odom_init();
     odom_reset();
     fsm_init();
@@ -182,6 +203,7 @@ int main(void)
     link_init();
     cli_init();
     esp_init();
+    uart_port_printf("[init] app done\r\n");
 
     uart_port_printf("\r\n---- init done ----\r\n");
     uart_port_printf("imu=%u cpr=%d mm/count=%d/10000 bench=%u\r\n",
@@ -208,5 +230,6 @@ int main(void)
         sched_run();
         link_poll();            /* 2 ms 级别的搬运，放在主循环里每圈都跑 */
         board_led_poll();       /* 自动心跳 / 命令行强制点亮 */
+        IWDG->KR = 0x0000AAAAU; /* 喂硬件看门狗（未启用时无副作用） */
     }
 }
