@@ -105,6 +105,7 @@ python tools/protocol_selftest.py
 - [docs/硬件接线.md](docs/硬件接线.md) —— 按 STM32 引脚看：占用总览（21/51）、空闲引脚与冲突提示
 - [docs/串口无输出排查.md](docs/串口无输出排查.md) —— 烧录成功但串口没字：LED 二分 + 接线/工具检查表
 - [docs/WiFi链路-ESP8266.md](docs/WiFi链路-ESP8266.md) —— AP 模式拓扑、接线、供电与地面站设置
+- [docs/电池与供电.md](docs/电池与供电.md) —— 3S 电池 + BMS 保护锁定解锁、台面供电方案
 - [docs/烧录与调试.md](docs/烧录与调试.md) —— 下载器配置、ST-Link 驱动路径、常见烧录报错对照表
 - [docs/电机与编码器自检.md](docs/电机与编码器自检.md) —— `motor test` 自检：方向判定、编码器反相/无信号、死区标定
 - [docs/桌面联调剧本.md](docs/桌面联调剧本.md) —— **没有电池/车架空时**的桌面验证流程（1.5 h 走完 5 个阶段）
