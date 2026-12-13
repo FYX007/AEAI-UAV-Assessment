@@ -87,6 +87,11 @@
 
 /* WiFi / TCP 鐩爣锛堝湴闈㈢珯浣?TCP Server锛?*/
 #define WIFI_SSID               "AEAI-CAR"
+
+/* 1 = ESP 自己开热点（AP 模式，推荐：现场不需要路由器）
+ *     PC 连 "AEAI-CAR" 后获得 192.168.4.2，地面站跑 tcp_server 监听 8899
+ * 0 = ESP 加入已有热点（STA 模式，需要 WIFI_SSID 那个路由器存在） */
+#define ESP_WIFI_AP             1
 #define WIFI_PASSWORD           "12345678"
 #define TCP_SERVER_IP           "192.168.4.2"
 #define TCP_SERVER_PORT         8899

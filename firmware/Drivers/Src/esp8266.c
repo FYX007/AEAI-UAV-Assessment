@@ -20,7 +20,7 @@
 #include <stdio.h>
 
 #define ESP_CMD_TIMEOUT_MS      3000U
-#define ESP_MAX_RETRY           3U
+#define ESP_MAX_RETRY           8U
 #define ESP_LINE_MAX            96U
 
 typedef void (*esp_rx_cb_t)(const uint8_t *data, uint16_t len);
@@ -47,6 +47,10 @@ static uint16_t s_tx_drop;
 
 static void esp_goto(esp_state_t st)
 {
+    if (st != s_state)
+    {
+        uart_port_printf("[esp] state %u -> %u\r\n", (unsigned)s_state, (unsigned)st);
+    }
     s_state    = st;
     s_state_ms = millis();
     s_cmd_sent = 0;
@@ -111,13 +115,27 @@ static void esp_handle_line(void)
         break;
 
     case ESP_ST_CWMODE:
-        if (line_has("OK")) { esp_goto(ESP_ST_CWJAP); }
+        if (line_has("OK") || line_has("no change"))
+        {
+#if ESP_WIFI_AP
+            esp_goto(ESP_ST_CWSAP);
+#else
+            esp_goto(ESP_ST_CWJAP);
+#endif
+        }
         break;
 
+    case ESP_ST_CWSAP:
+        /* AP 参数设置成功（或已设置过）都继续 */
+        if (line_has("OK") || line_has("ERROR")) { esp_goto(ESP_ST_CIPMUX); }
+        break;
+
+#if !ESP_WIFI_AP
     case ESP_ST_CWJAP:
         if (line_has("WIFI GOT IP") || line_has("OK")) { esp_goto(ESP_ST_CIPMUX); }
         else if (line_has("FAIL") || line_has("ERROR")) { esp_goto(ESP_ST_ERROR); }
         break;
+#endif
 
     case ESP_ST_CIPMUX:
         if (line_has("OK")) { esp_goto(ESP_ST_CIPSTART); }
@@ -281,6 +299,15 @@ void esp_poll(uint32_t now_ms)
         esp_send_cmd("AT+CWMODE=1\r\n");
         break;
 
+    case ESP_ST_CWSAP:
+        {
+            char cmd[96];
+            sprintf(cmd, "AT+CWSAP=\"%s\",\"%s\",5,3\r\n", WIFI_SSID, WIFI_PASSWORD);
+            esp_send_cmd(cmd);
+        }
+        break;
+
+#if !ESP_WIFI_AP
     case ESP_ST_CWJAP:
         {
             char cmd[96];
@@ -288,6 +315,7 @@ void esp_poll(uint32_t now_ms)
             esp_send_cmd(cmd);
         }
         break;
+#endif
 
     case ESP_ST_CIPMUX:
         esp_send_cmd("AT+CIPMUX=0\r\n");

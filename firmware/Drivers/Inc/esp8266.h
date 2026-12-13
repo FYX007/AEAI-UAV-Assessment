@@ -13,6 +13,7 @@ typedef enum
     ESP_ST_RESET = 0,       /* 拉低 RST 复位 */
     ESP_ST_WAIT_READY,      /* 等 "ready" */
     ESP_ST_ATE0,            /* 关回显 */
+    ESP_ST_CWSAP,
     ESP_ST_CWMODE,          /* STA 模式 */
     ESP_ST_CWJAP,           /* 连 WiFi */
     ESP_ST_CIPMUX,          /* 单连接 */
