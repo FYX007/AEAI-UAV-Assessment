@@ -33,10 +33,10 @@
 #define MT_CROSS_MIN        120L        /* 判定「另一轮也转了」的阈值 */
 
 #define MT_DEAD_MIN_CNT     20L
-#define MT_DEAD_START       60
-#define MT_DEAD_STEP        30
-#define MT_DEAD_END         420
-#define MT_DEAD_MS          400U
+#define MT_DEAD_START       100
+#define MT_DEAD_STEP        20
+#define MT_DEAD_END         600
+#define MT_DEAD_MS          600U
 
 typedef enum { MT_IDLE = 0U, MT_WARN = 1U, MT_RUN = 2U } mt_state_t;
 typedef enum { MTM_NONE = 0U, MTM_DIR = 1U, MTM_DEAD = 2U } mt_mode_t;
@@ -162,12 +162,18 @@ static void dir_report(void)
     uart_port_printf("LEFT  | %+10ld   | %+10ld   | %s\r\n", (long)fl, (long)bl, vl);
     uart_port_printf("RIGHT | %+10ld   | %+10ld   | %s\r\n", (long)fr, (long)br, vr);
     uart_port_printf("----------------------------------------------------------\r\n");
-    uart_port_printf("rot est  : L=%ld.%02ld rev  R=%ld.%02ld rev   (per %u ms window)\r\n",
-                     (long)(fl / (long)ENC_CPR),
-                     (long)(((fl < 0 ? -fl : fl) * 100L / (long)ENC_CPR) % 100L),
-                     (long)(fr / (long)ENC_CPR),
-                     (long)(((fr < 0 ? -fr : fr) * 100L / (long)ENC_CPR) % 100L),
-                     (unsigned)MT_DIR_RUN_MS);
+    uart_port_printf("rot est  : L=%ld.%02ld rev  R=%ld.%02ld rev   (per %u ms window)\r\n",
+
+                     (long)(fl / (long)ENC_CPR),
+
+                     (long)(((fl < 0 ? -fl : fl) * 100L / (long)ENC_CPR) % 100L),
+
+                     (long)(fr / (long)ENC_CPR),
+
+                     (long)(((fr < 0 ? -fr : fr) * 100L / (long)ENC_CPR) % 100L),
+
+                     (unsigned)MT_DIR_RUN_MS);
+
     uart_port_printf("speed est: L=%ld mm/s  R=%ld mm/s  (mm/count=%ld/10000)\r\n",
                      (long)((fl * MM_PER_COUNT) * 1000.0f / MT_DIR_RUN_MS),
                      (long)((fr * MM_PER_COUNT) * 1000.0f / MT_DIR_RUN_MS),
@@ -241,7 +247,8 @@ static void dead_report(void)
         uart_port_printf("RIGHT did not start up to %d -> check power/wiring\r\n", MT_DEAD_END);
     }
     uart_port_printf("suggest: MOTOR_DEADZONE = %d  (slightly above the larger value)\r\n",
-                     (int)(((s_dead_l > s_dead_r) ? s_dead_l : s_dead_r) + 20));
+                     (int)(((s_dead_l > s_dead_r) ? s_dead_l : s_dead_r) + 30));
+    uart_port_printf("tip: wheels must be OFF the ground; low battery raises deadzone a lot\r\n");
     uart_port_printf("===================================================\r\n");
 }
 
