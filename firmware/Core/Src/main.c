@@ -155,6 +155,14 @@ static void board_init(void)
     GPIO_SetBits(GPIOC, GPIO_Pin_13);
 }
 
+/* 同步标记：把一行发完再返回。这样即使随后发生复位，最后一条也一定已经发出去了，
+ * 复盘时"最后一条 [mN]"就是复位发生的精确位置。 */
+static void mark(const char *s)
+{
+    uart_port_printf("%s", s);
+    uart_port_flush(UART_DBG, 80U);
+}
+
 int main(void)
 {
     uint8_t i;
@@ -169,6 +177,7 @@ int main(void)
     uart_port_init();
 
     print_reset_reason();   /* 先报复位原因，再看后面走到哪 */
+    mark("[m1] uart ok\r\n");
 
     /* 2.5) 上电横幅：USART1 与 USART2 同时发 3 遍。
      * 目的：不管 USB-TTL 接的是调试口(PA9/PA10) 还是通信口(PA2/PA3)，
@@ -186,23 +195,32 @@ int main(void)
         uart_port_poll();
     }
 
+    mark("[m2] banner done\r\n");
+
     /* 3) 传感器（imu_init 内部做 2 s 静止零偏标定，必须先保证车不动）
      *    这块最耗时（约 3 s）：若复位循环发生在这里，最后看到的就是 "[init] imu start"。 */
-    uart_port_printf("[init] imu start (~3 s: i2c + gyro calib)\r\n");
+    mark("[m3] imu start\r\n");
+#if APP_SKIP_IMU
+    uart_port_printf("[init] imu SKIPPED by APP_SKIP_IMU=1\r\n");
+#else
     (void)imu_init();
-    uart_port_printf("[init] imu done ok=%u\r\n", (unsigned)imu_is_ok());
+#endif
+    mark("[m4] imu done\r\n");
     fusion_init();
     fusion_set_yaw(0.0f);
 
     /* 4) 应用层 */
-    uart_port_printf("[init] app start\r\n");
+    mark("[m5] app start\r\n");
     odom_init();
     odom_reset();
     fsm_init();
     control_init();
+    mark("[m6] odom/fsm/control done\r\n");
     link_init();
     cli_init();
+    mark("[m7] link/cli done\r\n");
     esp_init();
+    mark("[m8] esp_init done\r\n");
     uart_port_printf("[init] app done\r\n");
 
     uart_port_printf("\r\n---- init done ----\r\n");
@@ -225,6 +243,8 @@ int main(void)
     (void)sched_add(motor_test_poll, 10U);    /* 电机/编码器自检状态机 */
 
     /* 6) 主循环 */
+    mark("[m9] sched registered, loop start\r\n");
+
     while (1)
     {
         sched_run();

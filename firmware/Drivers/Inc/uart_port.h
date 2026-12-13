@@ -18,6 +18,8 @@ uint16_t uart_port_read(uint8_t idx, uint8_t *buf, uint16_t max);
 /* 非阻塞写：丢进发送缓冲，主循环里由 uart_port_poll 推给 DMA */
 uint16_t uart_port_write(uint8_t idx, const uint8_t *buf, uint16_t len);
 uint16_t uart_port_tx_free(uint8_t idx);
-void     uart_port_printf(const char *fmt, ...);
+void     uart_port_printf(const char *fmt, ...);
+/* 等待发送队列真正发完（用于调试时让标记“发完再走”） */
+void     uart_port_flush(uint8_t idx, uint32_t timeout_ms);
 
 #endif

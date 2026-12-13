@@ -271,4 +271,20 @@ void uart_port_printf(const char *fmt, ...)
         if (n > (int)sizeof(buf) - 1) { n = (int)sizeof(buf) - 1; }
         (void)uart_port_write(UART_DBG, (const uint8_t *)buf, (uint16_t)n);
     }
+}
+
+void uart_port_flush(uint8_t idx, uint32_t timeout_ms)
+{
+    uint32_t start;
+    uart_ctx_t *c;
+
+    if (idx >= UART_NUM) { return; }
+    c = &s_uart[idx];
+    start = millis();
+
+    while (((c->tx_head != c->tx_tail) || (c->tx_busy != 0U)) &&
+           ((millis() - start) < timeout_ms))
+    {
+        uart_port_poll();
+    }
 }

@@ -118,4 +118,7 @@
  */
 #define APP_BENCH_MODE          0
 
+/* 调试用：置 1 则跳过 imu_init()（用于排查"一进 I2C 初始化就复位"），正常使用置 0 */
+#define APP_SKIP_IMU            0
+
 #endif /* __APP_CONFIG_H */
