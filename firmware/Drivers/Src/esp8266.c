@@ -362,7 +362,15 @@ void esp_poll(uint32_t now_ms)
     case ESP_ST_CWJAP:
         {
             char cmd[96];
-            sprintf(cmd, "AT+CWJAP=\"%s\",\"%s\"\r\n", WIFI_SSID, WIFI_PASSWORD);
+            if (sizeof(WIFI_PASSWORD) <= 1U)
+            {
+                /* 开放网络：AT 固件不接受空密码参数，要省略它 */
+                sprintf(cmd, "AT+CWJAP=\"%s\"\r\n", WIFI_SSID);
+            }
+            else
+            {
+                sprintf(cmd, "AT+CWJAP=\"%s\",\"%s\"\r\n", WIFI_SSID, WIFI_PASSWORD);
+            }
             esp_send_cmd(cmd);
         }
         break;
