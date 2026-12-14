@@ -13,6 +13,7 @@ typedef enum
     ESP_ST_RESET = 0,       /* 拉低 RST 复位 */
     ESP_ST_WAIT_READY,      /* 等 "ready" */
     ESP_ST_ATE0,            /* 关回显 */
+    ESP_ST_GMR,
     ESP_ST_CWSAP,
     ESP_ST_CWMODE,          /* STA 模式 */
     ESP_ST_CWJAP,           /* 连 WiFi */
@@ -34,5 +35,7 @@ uint8_t  esp_get_state(void);
 /* 发送应用层数据（内部封装成 AT+CIPSEND 流程或直接透传） */
 uint16_t esp_send(const uint8_t *data, uint16_t len);
 uint32_t esp_rx_frame_count(void);      /* 从 ESP 收到的字节数，用于链路诊断 */
+
+void esp_dump_status(void);
 
 #endif

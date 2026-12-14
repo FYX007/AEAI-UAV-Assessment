@@ -20,6 +20,7 @@
 #include <stdio.h>
 
 #define ESP_CMD_TIMEOUT_MS      3000U
+#define ESP_CMD_GAP_MS          60U      /* 命令间隔：避免 "busy p..." */
 #define ESP_MAX_RETRY           8U
 #define ESP_LINE_MAX            96U
 
@@ -104,6 +105,22 @@ static void esp_handle_line(void)
 {
     if (s_line_len == 0U) { return; }
 
+    /* 非 READY 状态把模块的 AT 响应原样打出来：定位 ERROR/FAIL/busy 的最快方式 */
+    if (s_state != ESP_ST_READY)
+    {
+        uart_port_printf("[esp%u] %s\r\n", (unsigned)s_state, s_line);
+    }
+
+    /* "busy p..."：模块还在处理上一条命令。不推进状态、也不计入失败重试，稍后重发。 */
+    if (strstr(s_line, "busy") != 0)
+    {
+        s_cmd_sent = 0;
+        s_state_ms = millis();
+        s_line_len = 0;
+        s_line[0]  = '\0';
+        return;
+    }
+
     switch (s_state)
     {
     case ESP_ST_WAIT_READY:
@@ -116,6 +133,11 @@ static void esp_handle_line(void)
         break;
 
     case ESP_ST_ATE0:
+        if (line_has("OK") || line_has("ERROR")) { esp_goto(ESP_ST_GMR); }
+        break;
+
+    case ESP_ST_GMR:
+        /* AT 固件版本：响应行会由 esp_handle_line 的日志原样打印出来 */
         if (line_has("OK") || line_has("ERROR")) { esp_goto(ESP_ST_CWMODE); }
         break;
 
@@ -131,7 +153,8 @@ static void esp_handle_line(void)
         break;
 
     case ESP_ST_CWSAP:
-        /* AP 参数设置成功（或已设置过）都继续 */
+        /* AT+CWSAP 成功或"参数已设置"都会回 OK；回 ERROR 也继续，
+         * 因为热点可能已由上次运行配置好（AT+CWMODE=2 后即可用）。 */
         if (line_has("OK") || line_has("ERROR")) { esp_goto(ESP_ST_CIPMUX); }
         break;
 
@@ -263,6 +286,13 @@ void esp_poll(uint32_t now_ms)
 {
     uint32_t elapsed = now_ms - s_state_ms;
 
+    /* 命令间隔：上一条命令刚发出去/刚收到响应时不要立刻发下一条，否则模块回 "busy p..." */
+    if (s_cmd_sent == 0U && s_state != ESP_ST_READY && s_state != ESP_ST_WAIT_READY
+        && elapsed < ESP_CMD_GAP_MS)
+    {
+        return;
+    }
+
     /* 超时处理：重试 or 复位 */
     if (s_cmd_sent != 0U && elapsed > ESP_CMD_TIMEOUT_MS)
     {
@@ -308,8 +338,16 @@ void esp_poll(uint32_t now_ms)
         esp_send_cmd("ATE0\r\n");
         break;
 
+    case ESP_ST_GMR:
+        esp_send_cmd("AT+GMR\r\n");
+        break;
+
     case ESP_ST_CWMODE:
-        esp_send_cmd("AT+CWMODE=1\r\n");
+#if ESP_WIFI_AP
+        esp_send_cmd("AT+CWMODE=2\r\n");     /* AP 模式：自己开热点 */
+#else
+        esp_send_cmd("AT+CWMODE=1\r\n");     /* STA 模式：加入已有热点 */
+#endif
         break;
 
     case ESP_ST_CWSAP:
@@ -354,8 +392,16 @@ void esp_poll(uint32_t now_ms)
         if (elapsed > ESP_CMD_TIMEOUT_MS)
         {
             s_retry++;
+            /* 解 AP 模式（ESP_WIFI_AP=1）：不复位模块 —— 一复位热点就消失，PC 会掉线。
+             * 直接回到 CIPSTART 重试，热点保持在线。
+             * STA 模式（ESP_WIFI_AP=0）才走复位重连。 */
+#if ESP_WIFI_AP
+            if (s_retry > ESP_MAX_RETRY) { s_retry = 0; }
+            esp_goto(ESP_ST_CIPSTART);
+#else
             if (s_retry > ESP_MAX_RETRY) { s_retry = 0; esp_goto(ESP_ST_RESET); }
             else                         { esp_goto(ESP_ST_CIPSTART); }
+#endif
         }
         break;
 
@@ -385,4 +431,14 @@ uint16_t esp_send(const uint8_t *data, uint16_t len)
     s_tx_stage = 1;
     s_state_ms = millis();
     return len;
+}
+
+
+void esp_dump_status(void)
+{
+    uart_port_printf("[esp] state=%u ready=%u retry=%u rxbytes=%lu\r\n",
+                     (unsigned)s_state, (unsigned)esp_is_ready(),
+                     (unsigned)s_retry, (unsigned long)s_rx_bytes);
+    uart_port_printf("[esp] states: 0=RESET 1=WAIT_READY 2=ATE0 3=GMR 4=CWSAP 5=CWMODE "
+                     "6=CWJAP 7=CIPMUX 8=CIPSTART 9=READY 10=ERROR\r\n");
 }

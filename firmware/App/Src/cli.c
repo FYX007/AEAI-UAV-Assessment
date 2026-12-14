@@ -88,6 +88,7 @@ static void cmd_help(void)
     uart_port_printf("  led on | off | auto       (check PC13 LED)\r\n");
     uart_port_printf("  enc watch [n]             (encoder pin/level/counter watch)\r\n");
     uart_port_printf("  cal <mm>                  (compute mm/count from pushed distance)\r\n");
+    uart_port_printf("  esp                       (ESP8266 AT state)\r\n");
 }
 
 static void cmd_stat(void)
@@ -260,6 +261,12 @@ static void cmd_cal(const char *mm_s)
     uart_port_printf("[cal] then: yaw0; push 2000 mm; pose  -> x should be ~2000\r\n");
 }
 
+/* esp：打印 ESP8266 AT 状态机的当前状态（诊断蓝牙/AT 问题） */
+static void cmd_esp(void)
+{
+    esp_dump_status();
+}
+
 static void cmd_pose(void)
 {
     pose_t p;
@@ -391,6 +398,7 @@ static void cli_exec(void)
     else if (strcmp(argv[0], "pid") == 0)  { cmd_pid((argc > 1) ? argv[1] : "0",
                                                    (argc > 2) ? argv[2] : "0"); }
     else if (strcmp(argv[0], "mode") == 0) { uart_port_printf("[mode] %s\r\n", mode_name(fsm_mode())); }
+    else if (strcmp(argv[0], "esp") == 0)  { cmd_esp(); }
     else if (strcmp(argv[0], "cal") == 0)  { cmd_cal((argc > 1) ? argv[1] : "0"); }
     else if (strcmp(argv[0], "led") == 0)  { cmd_led((argc > 1) ? argv[1] : 0); }
     else if (strcmp(argv[0], "motor") == 0) { g_arg1 = (argc > 2) ? argv[2] : "0";
