@@ -86,14 +86,14 @@
 #define DBG_BAUDRATE            115200U
 
 /* WiFi / TCP 鐩爣锛堝湴闈㈢珯浣?TCP Server锛?*/
-#define WIFI_SSID               "i-HDU"
+#define WIFI_SSID               "FinalYX"
 
 /* 1 = ESP 自己开热点（AP 模式，推荐：现场不需要路由器）
  *     PC 连 "AEAI-CAR" 后获得 192.168.4.2，地面站跑 tcp_server 监听 8899
  * 0 = ESP 加入已有热点（STA 模式，需要 WIFI_SSID 那个路由器存在） */
 #define ESP_WIFI_AP             0
-#define WIFI_PASSWORD           ""
-#define TCP_SERVER_IP           "10.41.100.253"
+#define WIFI_PASSWORD           "QWER1029f"
+#define TCP_SERVER_IP           "10.105.114.138"
 #define TCP_SERVER_PORT         8899
 
 /* ========================= 鎺у埗鍙傛暟锛圦 鍊兼暣瀹氳捣鐐癸級 ========================= */

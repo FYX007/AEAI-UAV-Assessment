@@ -89,6 +89,7 @@ static void cmd_help(void)
     uart_port_printf("  enc watch [n]             (encoder pin/level/counter watch)\r\n");
     uart_port_printf("  cal <mm>                  (compute mm/count from pushed distance)\r\n");
     uart_port_printf("  esp                       (ESP8266 AT state)\r\n");
+    uart_port_printf("  srv <ip>                  (set TCP server ip at runtime)\r\n");
 }
 
 static void cmd_stat(void)
@@ -267,6 +268,19 @@ static void cmd_esp(void)
     esp_dump_status();
 }
 
+/* srv <ip>：运行时改 WiFi/TCP 服务器地址（手机热点 IP 变化时用，不用重烧） */
+static void cmd_srv(const char *ip)
+{
+    if (ip != 0 && ip[0] != '\0')
+    {
+        esp_set_server_ip(ip);
+    }
+    else
+    {
+        uart_port_printf("usage: srv <ip>   e.g. srv 192.168.43.1\r\n");
+    }
+}
+
 static void cmd_pose(void)
 {
     pose_t p;
@@ -399,6 +413,7 @@ static void cli_exec(void)
                                                    (argc > 2) ? argv[2] : "0"); }
     else if (strcmp(argv[0], "mode") == 0) { uart_port_printf("[mode] %s\r\n", mode_name(fsm_mode())); }
     else if (strcmp(argv[0], "esp") == 0)  { cmd_esp(); }
+    else if (strcmp(argv[0], "srv") == 0)  { cmd_srv((argc > 1) ? argv[1] : 0); }
     else if (strcmp(argv[0], "cal") == 0)  { cmd_cal((argc > 1) ? argv[1] : "0"); }
     else if (strcmp(argv[0], "led") == 0)  { cmd_led((argc > 1) ? argv[1] : 0); }
     else if (strcmp(argv[0], "motor") == 0) { g_arg1 = (argc > 2) ? argv[2] : "0";

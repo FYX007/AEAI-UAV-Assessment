@@ -137,3 +137,75 @@ ESP8266 发射瞬间电流可达 **300~400 mA**，供电不足的表现是"模�
 ```
 
 然后重烧。适合有稳定路由器的实验室环境。
+
+---
+
+## 8. 实测记录与最终配置（2026-12-13 晚）
+
+### 8.1 最终拓扑：STA 加入手机热点（不用切电脑网络）
+
+`c
+#define ESP_WIFI_AP             0
+#define WIFI_SSID               "FinalYX"        /* 手机热点 */
+#define WIFI_PASSWORD           "QWER1029f"
+#define TCP_SERVER_IP           "10.105.114.138" /* 笔记本在该热点下的 IP */
+`
+
+- ESP-01S 固件：**AT v1.2.0.0 (Jul 1 2016)**；
+- 笔记本与 ESP 在同一手机热点下，地面站跑 **TCP Server / 0.0.0.0 / 8899**。
+
+### 8.2 关键：必须用透传模式才有 20 Hz
+
+命令模式（每帧 AT+CIPSEND 往返）实测只有 **~6.9 Hz**：
+
+`
+[probe] frames=174 types={1: 173, 5: 1} elapsed=25.0s   → 6.9 Hz
+`
+
+改成透传（AT+CIPMODE=1）后：
+
+`
+[probe] frames=376 types={1: 359, 5: 17} elapsed=30.2s  → 20.2 Hz
+`
+
+**状态机顺序（AT v1.2 要求 CIPMODE 在 CIPSTART 之前）**：
+
+`
+ATE0 → AT+GMR → CWMODE → CWJAP(STA) → CIPMUX=0 → CIPMODE=1 → CIPSTART → CIPSEND → '>' → READY(透传)
+`
+
+两个坑（都已修复）：
+
+1. **AT+CIPSEND 的 > 提示符不带换行** —— 行解析器永远碰不到，必须在字节流里识别；
+2. AT+CIPMODE=1 **必须在 CIPSTART 之前**发，顺序反了 AT+CIPSEND 会回 ERROR。
+
+### 8.3 双向验证
+
+`
+小车 → PC : 20 Hz TELEMETRY (0x01) + 1 Hz HEARTBEAT (0x05)
+PC → 小车 : TARGET (0x02) → ACK ack_type=0x02 seq=42 status=OK
+断链        : 1 s 无帧 → mode=EMERGENCY（安全停驻）
+恢复        : 收到 HEARTBEAT → mode=IDLE（地面站已补 1 Hz 心跳）
+`
+
+### 8.4 新增命令：运行时改服务器 IP
+
+手机热点每次给的 IP 可能变，不用重烧：
+
+`	ext
+srv 10.105.114.138      # 改 TCP 服务器地址并重连
+esp                     # 查看 AT 状态机当前状态
+`
+
+### 8.5 已知限制
+
+| 项 | 说明 |
+|---|---|
+| ESP8266 只支持 2.4 GHz | 5 GHz 热点连不上 |
+| 手机热点需 WPA2 | WPA3-only 时旧 AT 固件可能连不上 |
+| TCP 服务器 IP 变化 | 用 srv <ip> 或改 TCP_SERVER_IP 重烧 |
+| 校园网 i-HDU | AT v1.2 连不上（5 GHz / WPA3 / 认证），已实测 |
+
+### 8.6 敏感信息提醒
+
+pp_config.h 里的 WIFI_PASSWORD 是真实热点密码，**提交到公开仓库前请改成占位符**。

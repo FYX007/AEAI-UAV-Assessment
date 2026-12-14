@@ -19,6 +19,8 @@ typedef enum
     ESP_ST_CWJAP,           /* 连 WiFi */
     ESP_ST_CIPMUX,          /* 单连接 */
     ESP_ST_CIPSTART,        /* 连 TCP Server */
+    ESP_ST_CIPMODE,          /* 设透传：AT+CIPMODE=1 */
+    ESP_ST_CIPSEND_ENTER,    /* AT+CIPSEND 等 '>' 进透传 */
     ESP_ST_READY,           /* 数据透传就绪 */
     ESP_ST_ERROR            /* 失败，等重试 */
 } esp_state_t;
@@ -37,5 +39,7 @@ uint16_t esp_send(const uint8_t *data, uint16_t len);
 uint32_t esp_rx_frame_count(void);      /* 从 ESP 收到的字节数，用于链路诊断 */
 
 void esp_dump_status(void);
+
+void esp_set_server_ip(const char *ip);
 
 #endif

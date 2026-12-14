@@ -34,6 +34,10 @@ static char        s_line[ESP_LINE_MAX];
 static uint16_t    s_line_len;
 static esp_rx_cb_t s_rx_cb;
 static uint32_t    s_rx_bytes;
+static char        s_server_ip[20] = TCP_SERVER_IP;
+static uint8_t     s_transparent;   /* 1 = 已进入透传模式 */
+static uint8_t     s_tail[16];      /* 透传断链检测的滚动窗口 */
+static uint8_t     s_tail_len;
 
 /* +IPD 解析 */
 static uint8_t  s_ipd_mode;      /* 0=普通文本 1=读长度 2=读数据 */
@@ -52,6 +56,7 @@ static void esp_goto(esp_state_t st)
     {
         uart_port_printf("[esp] state %u -> %u\r\n", (unsigned)s_state, (unsigned)st);
     }
+    if (st != ESP_ST_READY) { s_transparent = 0; }
     s_state    = st;
     s_state_ms = millis();
     s_cmd_sent = 0;
@@ -94,6 +99,9 @@ void esp_init(void)
     s_retry    = 0;
     s_ipd_mode = 0;
     s_tx_stage = 0;
+    s_transparent = 0;
+    s_tail_len = 0;
+    s_tail[0] = '\0';
 }
 
 uint8_t esp_get_state(void) { return (uint8_t)s_state; }
@@ -166,12 +174,20 @@ static void esp_handle_line(void)
 #endif
 
     case ESP_ST_CIPMUX:
-        if (line_has("OK")) { esp_goto(ESP_ST_CIPSTART); }
+        if (line_has("OK")) { esp_goto(ESP_ST_CIPMODE); }
         break;
 
     case ESP_ST_CIPSTART:
-        if (line_has("CONNECT") || line_has("OK")) { esp_goto(ESP_ST_READY); }
+        if (line_has("CONNECT") || line_has("OK") || line_has("ALREADY"))
+        {
+            esp_goto(ESP_ST_CIPSEND_ENTER);
+        }
         else if (line_has("ERROR") || line_has("FAIL")) { esp_goto(ESP_ST_ERROR); }
+        break;
+
+    case ESP_ST_CIPMODE:
+        if (line_has("OK") || line_has("no change")) { esp_goto(ESP_ST_CIPSTART); }
+        else if (line_has("ERROR")) { esp_goto(ESP_ST_ERROR); }
         break;
 
     case ESP_ST_READY:
@@ -205,6 +221,42 @@ static void esp_handle_line(void)
 }
 
 /* 逐字节解析：普通 AT 文本 / +IPD 数据 */
+/* 透传模式下，断链时模块会打印 "CLOSED"/"WIFI DISCONNECT"。
+ * 在原始字节流里做个简单的滚动匹配，命中就回 CIPSTART 重连。 */
+static void transparent_scan_close(const uint8_t *data, uint16_t len)
+{
+    uint16_t k;
+
+    for (k = 0; k < len; k++)
+    {
+        uint8_t c = data[k];
+        if (c >= 0x20U && c < 0x7FU)
+        {
+            if (s_tail_len >= (uint8_t)(sizeof(s_tail) - 1U))
+            {
+                memmove(s_tail, s_tail + 1, sizeof(s_tail) - 2U);
+                s_tail_len = (uint8_t)(sizeof(s_tail) - 2U);
+            }
+            s_tail[s_tail_len++] = c;
+            s_tail[s_tail_len]   = '\0';
+            if (strstr((const char *)s_tail, "CLOSED") != 0 ||
+                strstr((const char *)s_tail, "WIFI DISCONNECT") != 0)
+            {
+                s_tail_len = 0;
+                s_tail[0]  = '\0';
+                s_transparent = 0;
+                esp_goto(ESP_ST_CIPSTART);
+                return;
+            }
+        }
+        else
+        {
+            s_tail_len = 0;
+            s_tail[0]  = '\0';
+        }
+    }
+}
+
 void esp_feed_rx(const uint8_t *data, uint16_t len)
 {
     uint16_t i;
@@ -212,9 +264,37 @@ void esp_feed_rx(const uint8_t *data, uint16_t len)
     if (data == 0) { return; }
     s_rx_bytes += len;
 
+    if (s_state == ESP_ST_READY && s_transparent != 0U)
+    {
+        if (s_rx_cb != 0) { s_rx_cb(data, len); }
+        transparent_scan_close(data, len);
+        return;
+    }
+
     for (i = 0; i < len; i++)
     {
         char ch = (char)data[i];
+
+        /* AT 固件对 AT+CIPSEND 的 ">" 提示符不带换行，按行解析永远碰不到它。
+         * 这里在字节流上直接识别，立刻灌入待发数据。 */
+        if (ch == '>' && s_state == ESP_ST_CIPSEND_ENTER)
+        {
+            esp_goto(ESP_ST_READY);
+            s_transparent = 1;
+            s_line_len = 0;
+            s_line[0]  = '\0';
+            continue;
+        }
+
+        if (ch == '>' && s_tx_stage == 1U && s_state == ESP_ST_READY && s_ipd_mode == 0U)
+        {
+            (void)uart_port_write(UART_ESP, s_tx_buf, s_tx_len);
+            s_tx_stage = 3;
+            s_state_ms = millis();
+            s_line_len = 0;
+            s_line[0]  = '\0';
+            continue;
+        }
 
         if (s_ipd_mode == 0U)
         {
@@ -383,13 +463,27 @@ void esp_poll(uint32_t now_ms)
     case ESP_ST_CIPSTART:
         {
             char cmd[80];
-            sprintf(cmd, "AT+CIPSTART=\"TCP\",\"%s\",%u\r\n", TCP_SERVER_IP, (unsigned)TCP_SERVER_PORT);
+            sprintf(cmd, "AT+CIPSTART=\"TCP\",\"%s\",%u\r\n", s_server_ip, (unsigned)TCP_SERVER_PORT);
             esp_send_cmd(cmd);
         }
         break;
 
+    case ESP_ST_CIPMODE:
+        esp_send_cmd("AT+CIPMODE=1\r\n");     /* 1 = 透传 */
+        break;
+
+    case ESP_ST_CIPSEND_ENTER:
+        esp_send_cmd("AT+CIPSEND\r\n");       /* 等 '>' 进透传（'>' 在字节流里处理） */
+        break;
+
     case ESP_ST_READY:
         s_cmd_sent = 1;                 /* 数据态：无需再发命令 */
+        if (s_transparent != 0U) { break; }   /* 透传模式：由 esp_send 直接写串口 */
+        if (s_tx_stage == 1U && elapsed > 2000U)
+        {
+            s_tx_stage = 0;             /* 2 s 没等到 '>'：放弃这帧，避免流水线卡死 */
+            s_tx_drop++;
+        }
         if (s_tx_stage == 3U && elapsed > 500U)
         {
             s_tx_stage = 0;             /* 没等到 SEND OK 也不死等 */
@@ -423,6 +517,11 @@ uint16_t esp_send(const uint8_t *data, uint16_t len)
     char cmd[24];
 
     if (!esp_is_ready() || data == 0 || len == 0U) { return 0; }
+    if (s_transparent != 0U)
+    {
+        /* 透传模式：直接写串口，数据即达 TCP */
+        return uart_port_write(UART_ESP, data, len);
+    }
     if (s_tx_stage != 0U)
     {
         s_tx_drop++;                    /* 上一帧还没发完：丢弃，遥测可以丢，不能堵 */
@@ -444,9 +543,26 @@ uint16_t esp_send(const uint8_t *data, uint16_t len)
 
 void esp_dump_status(void)
 {
-    uart_port_printf("[esp] state=%u ready=%u retry=%u rxbytes=%lu\r\n",
+    uart_port_printf("[esp] state=%u ready=%u retry=%u rxbytes=%lu txdrop=%u txstage=%u\r\n",
                      (unsigned)s_state, (unsigned)esp_is_ready(),
-                     (unsigned)s_retry, (unsigned long)s_rx_bytes);
+                     (unsigned)s_retry, (unsigned long)s_rx_bytes,
+                     (unsigned)s_tx_drop, (unsigned)s_tx_stage);
     uart_port_printf("[esp] states: 0=RESET 1=WAIT_READY 2=ATE0 3=GMR 4=CWSAP 5=CWMODE "
-                     "6=CWJAP 7=CIPMUX 8=CIPSTART 9=READY 10=ERROR\r\n");
+                     "6=CWJAP 7=CIPMUX 8=CIPSTART 9=CIPMODE 10=CIPSEND_ENTER "
+                     "11=READY 12=ERROR  transparent=%u\r\n", (unsigned)s_transparent);
+}
+
+void esp_set_server_ip(const char *ip)
+{
+    uint8_t i = 0;
+
+    if (ip == 0) { return; }
+    while (ip[i] != '\0' && i < (sizeof(s_server_ip) - 1U))
+    {
+        s_server_ip[i] = ip[i];
+        i++;
+    }
+    s_server_ip[i] = '\0';
+    uart_port_printf("[esp] server -> %s (reconnect)\r\n", s_server_ip);
+    esp_goto(ESP_ST_RESET);               /* 复位重连，重新走一遍状态机 */
 }
