@@ -52,7 +52,7 @@
 /* 瀹炴祴鏍囧畾鍊硷紙mm/count锛夛細鎺ㄨ溅 5 m 鍚庡～杩欓噷锛?.0f = 杩樻病鏍囧畾銆?
  * 鏍囧畾娴佺▼瑙?docs/妗岄潰鑱旇皟鍓ф湰.md 搂3锛?
  *   enc reset -> 鐩存帹 5 m -> enc 璇荤疮璁¤剦鍐?-> mm/count = 5000 / counts */
-#define MM_PER_COUNT_MEASURED   0.0f
+#define MM_PER_COUNT_MEASURED   0.1615f
 
 #define MM_PER_COUNT            ((MM_PER_COUNT_MEASURED > 0.0f) ? MM_PER_COUNT_MEASURED : MM_PER_COUNT_THEORY)
 #define ENC_WINDOW_MS           10U         /* M 娉曟祴閫熺獥鍙?*/
