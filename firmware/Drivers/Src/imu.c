@@ -6,7 +6,7 @@
  *   PWR_MGMT_1(0x6B): 0x00 唤醒；1 = PLL X 轴参考
  *   SMPLRT_DIV(0x19): 采样分频
  *   CONFIG(0x1A): DLPF，取 3 -> 44 Hz 带宽（抑制底盘振动噪声）
- *   GYRO_CONFIG(0x1B): 0x08 -> ±500 dps（131 LSB/dps）
+ *   GYRO_CONFIG(0x1B): 0x08 -> ±500 dps（65.5 LSB/dps）
  *   ACCEL_CONFIG(0x1C): 0x00 -> ±2 g（16384 LSB/g）
  */
 #include "imu.h"
@@ -22,7 +22,7 @@
 #define MPU_REG_PWR_MGMT_1      0x6BU
 #define MPU_REG_WHO_AM_I        0x75U
 
-#define GYRO_LSB_PER_DPS        131.0f      /* ±500 dps */
+#define GYRO_LSB_PER_DPS        65.5f       /* ±500 dps（GYRO_CONFIG=0x08） */
 #define ACC_LSB_PER_G           16384.0f    /* ±2 g */
 
 static uint8_t  s_ok = 0;

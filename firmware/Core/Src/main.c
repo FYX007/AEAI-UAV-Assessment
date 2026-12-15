@@ -41,10 +41,19 @@ static void task_motor(void)
 static void task_imu(void)
 {
     uint8_t moving;
+    float gx, gy, gz;
 
     if (imu_read(&s_imu) != 0U) { return; }
 
+    /* 静止判据要同时看陀螺：车被原地转（或手转）时轮子不滚动，
+     * 只看编码器会误判为静止 -> ZUPT 把陀螺积分衰减 20 倍（转 90° 只剩 8°）。 */
+    gx = s_imu.gyro_dps[0]; if (gx < 0.0f) { gx = -gx; }
+    gy = s_imu.gyro_dps[1]; if (gy < 0.0f) { gy = -gy; }
+    gz = s_imu.gyro_dps[2]; if (gz < 0.0f) { gz = -gz; }
+
     moving = encoder_is_moving();
+    if (gx > 1.5f || gy > 1.5f || gz > 1.5f) { moving = 1U; }
+
     fusion_zupt((moving == 0U) ? 1U : 0U);
     fusion_update(s_imu.gyro_dps[0], s_imu.gyro_dps[1], s_imu.gyro_dps[2],
                   s_imu.acc_g[0], s_imu.acc_g[1], s_imu.acc_g[2],
