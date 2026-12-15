@@ -113,20 +113,19 @@ static void esp_handle_line(void)
 {
     if (s_line_len == 0U) { return; }
 
-    /* 非 READY 状态把模块的 AT 响应原样打出来：定位 ERROR/FAIL/busy 的最快方式 */
-    if (s_state != ESP_ST_READY)
-    {
-        uart_port_printf("[esp%u] %s\r\n", (unsigned)s_state, s_line);
-    }
-
-    /* "busy p..."：模块还在处理上一条命令。不推进状态、也不计入失败重试，稍后重发。 */
+    /* "busy p..."：模块还在处理上一条命令。只延长超时、不重发命令，也不刷屏。 */
     if (strstr(s_line, "busy") != 0)
     {
-        s_cmd_sent = 0;
         s_state_ms = millis();
         s_line_len = 0;
         s_line[0]  = '\0';
         return;
+    }
+
+    /* 非 READY 状态把模块的 AT 响应原样打出来：定位 ERROR/FAIL 的最快方式 */
+    if (s_state != ESP_ST_READY)
+    {
+        uart_port_printf("[esp%u] %s\r\n", (unsigned)s_state, s_line);
     }
 
     switch (s_state)
@@ -366,6 +365,25 @@ void esp_poll(uint32_t now_ms)
 {
     uint32_t elapsed = now_ms - s_state_ms;
 
+    /* 数据态（READY）没有"待完成的命令"，绝不能走下面的超时/重试逻辑：
+     * 否则每 3 s 计一次重试，8 次后 esp_goto(RESET) 会拉低 RST 复位模块，
+     * 表现就是"每过一会儿模块重启一次"（约 24 s 一次）。 */
+    if (s_state == ESP_ST_READY)
+    {
+        s_cmd_sent = 1U;
+
+        if (s_transparent != 0U)
+        {
+            s_state_ms = now_ms;          /* 透传态：数据由 esp_send 直接写串口 */
+            return;
+        }
+
+        /* 命令模式：维护发送流水线的超时 */
+        if (s_tx_stage == 1U && elapsed > 2000U) { s_tx_stage = 0U; s_tx_drop++; }
+        if (s_tx_stage == 3U && elapsed > 500U)  { s_tx_stage = 0U; }
+        return;
+    }
+
     /* 命令间隔：上一条命令刚发出去/刚收到响应时不要立刻发下一条，否则模块回 "busy p..." */
     if (s_cmd_sent == 0U && s_state != ESP_ST_READY && s_state != ESP_ST_WAIT_READY
         && elapsed < ESP_CMD_GAP_MS)
@@ -477,17 +495,7 @@ void esp_poll(uint32_t now_ms)
         break;
 
     case ESP_ST_READY:
-        s_cmd_sent = 1;                 /* 数据态：无需再发命令 */
-        if (s_transparent != 0U) { break; }   /* 透传模式：由 esp_send 直接写串口 */
-        if (s_tx_stage == 1U && elapsed > 2000U)
-        {
-            s_tx_stage = 0;             /* 2 s 没等到 '>'：放弃这帧，避免流水线卡死 */
-            s_tx_drop++;
-        }
-        if (s_tx_stage == 3U && elapsed > 500U)
-        {
-            s_tx_stage = 0;             /* 没等到 SEND OK 也不死等 */
-        }
+        s_cmd_sent = 1;                 /* 数据态：无需再发命令（超时逻辑见函数开头） */
         break;
 
     case ESP_ST_ERROR:
@@ -550,7 +558,8 @@ void esp_dump_status(void)
     uart_port_printf("[esp] states: 0=RESET 1=WAIT_READY 2=ATE0 3=GMR 4=CWSAP 5=CWMODE "
                      "6=CWJAP 7=CIPMUX 8=CIPSTART 9=CIPMODE 10=CIPSEND_ENTER "
                      "11=READY 12=ERROR  transparent=%u\r\n", (unsigned)s_transparent);
-}
+}
+
 
 void esp_set_server_ip(const char *ip)
 {
