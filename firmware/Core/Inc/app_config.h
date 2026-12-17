@@ -115,7 +115,7 @@
 #define HDG_KD_Q8               0
 
 /* ========================= 涓婁笅闄?========================= */
-#define LINK_TIMEOUT_MS         1000U       /* 1 s 鏃犲抚 -> 鍋滆溅 */
+#define LINK_TIMEOUT_MS         2500U       /* 1 s 鏃犲抚 -> 鍋滆溅 */
 #define TELEMETRY_TX_BUF        96U
 #define UART_RING_SIZE          512U        /* 2 鐨勫箓 */
 
@@ -127,6 +127,10 @@
  * 姝ｅ紡瑁呰溅/楠屾敹鏃剁疆鍥?0銆?
  */
 #define APP_BENCH_MODE          0
+
+/* 调试模式默认值：0 = 上电进正常模式（闭环 + 心跳保护）
+ * 运行时用串口命令 'debug on' 切换（复位后回到这里） */
+#define DEBUG_MODE_DEFAULT      0
 
 /* 璋冭瘯鐢細缃?1 鍒欒烦杩?imu_init()锛堢敤浜庢帓鏌?涓€杩?I2C 鍒濆鍖栧氨澶嶄綅"锛夛紝姝ｅ父浣跨敤缃?0 */
 #define APP_SKIP_IMU            0

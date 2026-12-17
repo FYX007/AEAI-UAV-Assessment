@@ -138,7 +138,8 @@ void link_poll(void)
     esp_poll(now);
 
     /* 4) 心跳超时保护（仅在有 ESP 就绪、且曾收到过数据时生效） */
-    if (s_last_rx_ms != 0U && (now - s_last_rx_ms) > LINK_TIMEOUT_MS)
+    if (!debug_mode_is_on() &&
+        s_last_rx_ms != 0U && (now - s_last_rx_ms) > LINK_TIMEOUT_MS)
     {
         if (!fsm_is(FSM_EMERGENCY))
         {

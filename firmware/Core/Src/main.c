@@ -258,6 +258,8 @@ int main(void)
                      (int)(ENC_CPR),
                      (int)(MM_PER_COUNT * 10000.0f),
                      (unsigned)APP_BENCH_MODE);
+    uart_port_printf("debug_mode=%u (type 'debug on' for bench testing)\r\n",
+                     (unsigned)debug_mode_is_on());
     uart_port_printf("type 'help' + Enter for commands\r\n");
 
     /* 5) 时间片注册 */

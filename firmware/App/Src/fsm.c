@@ -10,12 +10,22 @@
  *   EMERGENCY --链路恢复-->     IDLE
  */
 #include "fsm.h"
+#include "app_config.h"
 
 static uint8_t s_mode;
+static uint8_t s_debug;       /* 1 = 调试模式 */
 
 void fsm_init(void)
 {
-    s_mode = FSM_IDLE;
+    s_mode  = FSM_IDLE;
+    s_debug = (DEBUG_MODE_DEFAULT != 0) ? 1U : 0U;
+}
+
+uint8_t debug_mode_is_on(void) { return s_debug; }
+
+void debug_mode_set(uint8_t on)
+{
+    s_debug = (on != 0U) ? 1U : 0U;
 }
 
 uint8_t fsm_mode(void)

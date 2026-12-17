@@ -17,6 +17,7 @@
  * 输出全部 ASCII（Keil AC5 对中文字符串字面量会报 #870-D）。
  */
 #include "motor_test.h"
+#include "fsm.h"
 #include "app_config.h"
 #include "motor.h"
 #include "encoder.h"
@@ -278,6 +279,7 @@ static void test_start(mt_mode_t mode)
     s_delta[2][0] = s_delta[2][1] = 0;
     s_delta[3][0] = s_delta[3][1] = 0;
 
+    debug_mode_set(1U);          /* 自检需要：不跑闭环、忽略心跳超时 */
     motor_test_begin();          /* 接管电机，控制环的说法不算数 */
     motor_set_bench(0, 0);
     motor_stop();

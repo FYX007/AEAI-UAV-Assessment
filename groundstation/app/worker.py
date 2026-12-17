@@ -49,7 +49,7 @@ class LinkThread(QThread):
             try:
                 # 1 Hz 心跳：小车断链会进 EMERGENCY，收到心跳才解除（协议 §4）
                 now = time.monotonic()
-                if now - last_hb >= 1.0:
+                if now - last_hb >= 0.5:
                     last_hb = now
                     hb = proto.build_frame(proto.TYPE_HEARTBEAT, hb_seq & 0xFF)
                     hb_seq = (hb_seq + 1) & 0xFF

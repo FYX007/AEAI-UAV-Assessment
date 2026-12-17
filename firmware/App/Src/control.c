@@ -134,6 +134,9 @@ void control_tick(float dt)
 
     if (dt <= 0.0f) { return; }
 
+    /* 调试模式：完全不跑闭环，电机只由 motor test/dead/raw 接管 */
+    if (debug_mode_is_on()) { return; }
+
     s_cur_v_l = encoder_speed_mmps(ENC_LEFT);
     s_cur_v_r = encoder_speed_mmps(ENC_RIGHT);
     s_cur_yaw = fusion_yaw_deg();

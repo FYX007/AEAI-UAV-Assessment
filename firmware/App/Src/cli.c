@@ -90,15 +90,38 @@ static void cmd_help(void)
     uart_port_printf("  cal <mm>                  (compute mm/count from pushed distance)\r\n");
     uart_port_printf("  esp                       (ESP8266 AT state)\r\n");
     uart_port_printf("  srv <ip>                  (set TCP server ip at runtime)\r\n");
+    uart_port_printf("  debug on | off | status    (bench mode: no control loop, ignore heartbeat)\r\n");
+}
+
+/* debug on | off | status：调试模式（不跑闭环、忽略心跳超时） */
+static void cmd_debug(const char *arg)
+{
+    if (arg != 0 && strcmp(arg, "on") == 0)
+    {
+        debug_mode_set(1U);
+        uart_port_printf("[dbg] DEBUG MODE ON -- LIFT THE WHEELS! control loop off, heartbeat ignored\r\n");
+    }
+    else if (arg != 0 && strcmp(arg, "off") == 0)
+    {
+        motor_test_cancel();
+        motor_stop();
+        debug_mode_set(0U);
+        uart_port_printf("[dbg] DEBUG MODE OFF -- normal control + heartbeat protection\r\n");
+    }
+    else
+    {
+        uart_port_printf("[dbg] debug mode = %s\r\n", debug_mode_is_on() ? "ON" : "OFF");
+    }
 }
 
 static void cmd_stat(void)
 {
     pose_t p;
     odom_get(&p);
-    uart_port_printf("[stat] imu=%u esp=%u mode=%s frames=%lu crc=%lu\r\n",
+    uart_port_printf("[stat] imu=%u esp=%u mode=%s dbg=%u frames=%lu crc=%lu\r\n",
                      (unsigned)imu_is_ok(), (unsigned)esp_is_ready(),
                      mode_name(fsm_mode()),
+                     (unsigned)debug_mode_is_on(),
                      (unsigned long)proto_frame_count(),
                      (unsigned long)proto_error_count());
     uart_port_printf("[stat] x=%dmm y=%dmm yaw=%d.%02d v=%dmm/s\r\n",
@@ -188,6 +211,7 @@ static void cmd_motor_raw(const char *l_s, const char *r_s)
     if (ri > MOTOR_PWM_MAX)  { ri = MOTOR_PWM_MAX; }
     if (ri < -MOTOR_PWM_MAX) { ri = -MOTOR_PWM_MAX; }
 
+    debug_mode_set(1U);                 /* 手动给占空比：进入调试模式 */
     motor_test_begin();                 /* 控制环让位 */
     motor_set_bench((int16_t)li, (int16_t)ri);
     s_bench_active = 1;
@@ -412,6 +436,7 @@ static void cli_exec(void)
     else if (strcmp(argv[0], "pid") == 0)  { cmd_pid((argc > 1) ? argv[1] : "0",
                                                    (argc > 2) ? argv[2] : "0"); }
     else if (strcmp(argv[0], "mode") == 0) { uart_port_printf("[mode] %s\r\n", mode_name(fsm_mode())); }
+    else if (strcmp(argv[0], "debug") == 0) { cmd_debug((argc > 1) ? argv[1] : 0); }
     else if (strcmp(argv[0], "esp") == 0)  { cmd_esp(); }
     else if (strcmp(argv[0], "srv") == 0)  { cmd_srv((argc > 1) ? argv[1] : 0); }
     else if (strcmp(argv[0], "cal") == 0)  { cmd_cal((argc > 1) ? argv[1] : "0"); }

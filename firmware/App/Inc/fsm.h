@@ -21,4 +21,8 @@ void    fsm_on_arrived(void);           /* 到点：GOTO -> IDLE */
 void    fsm_on_link_lost(void);         /* 心跳超时：任意 -> EMERGENCY */
 void    fsm_on_link_ok(void);           /* 链路恢复：EMERGENCY -> IDLE */
 
+/* 调试模式：1 = 不跑闭环、忽略心跳超时；0 = 正常 */
+uint8_t debug_mode_is_on(void);
+void    debug_mode_set(uint8_t on);
+
 #endif
