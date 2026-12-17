@@ -146,9 +146,9 @@ ESP8266 发射瞬间电流可达 **300~400 mA**，供电不足的表现是"模�
 
 `c
 #define ESP_WIFI_AP             0
-#define WIFI_SSID               "FinalYX"        /* 手机热点 */
-#define WIFI_PASSWORD           "QWER1029f"
-#define TCP_SERVER_IP           "10.105.114.138" /* 笔记本在该热点下的 IP */
+#define WIFI_SSID               "YOUR_WIFI_SSID"      /* 手机热点/路由器名 */
+#define WIFI_PASSWORD           "YOUR_WIFI_PASSWORD"
+#define TCP_SERVER_IP           "192.168.1.100" /* 笔记本在该热点下的 IP */
 `
 
 - ESP-01S 固件：**AT v1.2.0.0 (Jul 1 2016)**；
@@ -193,7 +193,7 @@ PC → 小车 : TARGET (0x02) → ACK ack_type=0x02 seq=42 status=OK
 手机热点每次给的 IP 可能变，不用重烧：
 
 `	ext
-srv 10.105.114.138      # 改 TCP 服务器地址并重连
+srv 192.168.1.100       # 改 TCP 服务器地址并重连
 esp                     # 查看 AT 状态机当前状态
 `
 
@@ -208,12 +208,13 @@ esp                     # 查看 AT 状态机当前状态
 
 ### 8.6 敏感信息提醒
 
-pp_config.h 里的 WIFI_PASSWORD 是真实热点密码，**提交到公开仓库前请改成占位符**。
+已把仓库里的 WIFI_SSID / WIFI_PASSWORD / TCP_SERVER_IP 换成占位符；自己跑之前填回真实值即可。
 ---
 
 ## 9. 又一个坑：ESP 每 ~24 s 重启一次（不是供电问题）
 
-现象：串口里每隔一段时间出现一次模块启动日志（74880 波特率乱码 → eady → ATE0 → AT+GMR
+现象：串口里每隔一段时间出现一次模块启动日志（74880 波特率乱码 → 
+eady → ATE0 → AT+GMR
 → 重新 CWJAP），同时 WIFI DISCONNECT/CONNECTED、大量 usy p... 刷屏；
 但实测 3.3 V 电压始终 ≥3.2 V（多数时间 3.34 V）。
 
@@ -224,7 +225,8 @@ esp_poll() 顶部的"命令超时"逻辑在 **READY（数据态）也会生效**
 - READY 下 s_cmd_sent 恒为 1，s_state_ms 不再更新；
 - 于是 elapsed = now - s_state_ms 一直增大 → 每 3 s 触发一次 s_retry++；
 - 累计 **8 次**（24 s）后执行 esp_goto(ESP_ST_RESET) → **拉低 PB0 20 ms 复位模块**；
-- 模块重启 → 走一遍 eady → ATE0 → ... → CIPSTART，周期正好 ≈ 24~30 s。
+- 模块重启 → 走一遍 
+eady → ATE0 → ... → CIPSTART，周期正好 ≈ 24~30 s。
 
 所以"每过一段时间重启"是**我们自己的固件在周期性复位模块**，不是电源问题。
 
