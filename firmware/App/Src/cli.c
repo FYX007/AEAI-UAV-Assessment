@@ -29,6 +29,7 @@
 #include "odom.h"
 #include "control.h"
 #include "fsm.h"
+#include "link.h"
 #include "imu.h"
 #include "imu_fusion.h"
 #include "esp8266.h"
@@ -118,12 +119,13 @@ static void cmd_stat(void)
 {
     pose_t p;
     odom_get(&p);
-    uart_port_printf("[stat] imu=%u esp=%u mode=%s dbg=%u frames=%lu crc=%lu\r\n",
+    uart_port_printf("[stat] imu=%u esp=%u mode=%s dbg=%u frames=%lu crc=%lu hblost=%lu\r\n",
                      (unsigned)imu_is_ok(), (unsigned)esp_is_ready(),
                      mode_name(fsm_mode()),
                      (unsigned)debug_mode_is_on(),
                      (unsigned long)proto_frame_count(),
-                     (unsigned long)proto_error_count());
+                     (unsigned long)proto_error_count(),
+                     (unsigned long)link_hb_lost_count());
     uart_port_printf("[stat] x=%dmm y=%dmm yaw=%d.%02d v=%dmm/s\r\n",
                      (int)p.x_mm, (int)p.y_mm,
                      (int)p.yaw_deg,

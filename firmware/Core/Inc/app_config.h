@@ -115,7 +115,10 @@
 #define HDG_KD_Q8               0
 
 /* ========================= 涓婁笅闄?========================= */
-#define LINK_TIMEOUT_MS         2500U       /* 1 s 鏃犲抚 -> 鍋滆溅 */
+#define LINK_TIMEOUT_MS         4000U       /* 1 s 鏃犲抚 -> 鍋滆溅 */
+
+/* 链路恢复后：1 = 恢复急停前的模式（GOTO 自动续跑），0 = 一律回 IDLE（需重新下发目标） */
+#define LINK_RESUME_MODE        1
 #define TELEMETRY_TX_BUF        96U
 #define UART_RING_SIZE          512U        /* 2 鐨勫箓 */
 

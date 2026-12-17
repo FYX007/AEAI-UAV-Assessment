@@ -18,4 +18,6 @@ void     link_send_ack(uint8_t ack_type, uint8_t ack_seq, uint8_t status);
 /* 帧分派入口：可单独调用做单元测试 */
 void     link_on_frame(const proto_frame_t *f);
 
+uint32_t link_hb_lost_count(void);
+
 #endif

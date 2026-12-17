@@ -14,11 +14,13 @@
 
 static uint8_t s_mode;
 static uint8_t s_debug;       /* 1 = 调试模式 */
+static uint8_t s_pre_emergency;  /* 进 EMERGENCY 前的模式（恢复用） */
 
 void fsm_init(void)
 {
     s_mode  = FSM_IDLE;
     s_debug = (DEBUG_MODE_DEFAULT != 0) ? 1U : 0U;
+    s_pre_emergency = FSM_IDLE;
 }
 
 uint8_t debug_mode_is_on(void) { return s_debug; }
@@ -56,10 +58,17 @@ void fsm_on_arrived(void)
 
 void fsm_on_link_lost(void)
 {
+    if (s_mode != FSM_EMERGENCY) { s_pre_emergency = s_mode; }
     s_mode = FSM_EMERGENCY;
 }
 
 void fsm_on_link_ok(void)
 {
-    if (s_mode == FSM_EMERGENCY) { s_mode = FSM_IDLE; }
+    if (s_mode != FSM_EMERGENCY) { return; }
+
+#if LINK_RESUME_MODE
+    /* 恢复急停前的模式：跑 GOTO 途中被链路抖动打断的，自动接着跑 */
+    if (s_pre_emergency == FSM_GOTO) { s_mode = FSM_GOTO; return; }
+#endif
+    s_mode = FSM_IDLE;
 }

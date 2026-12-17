@@ -26,6 +26,7 @@
 static uint32_t s_last_rx_ms;
 static uint32_t s_last_heartbeat_ms;
 static uint8_t  s_seq;
+static uint32_t s_hb_lost_cnt;   /* 心跳超时次数（诊断用） */
 
 /* ESP8266 收到的 TCP 载荷 -> 协议解析 */
 static void link_feed_proto(const uint8_t *data, uint16_t len)
@@ -34,6 +35,7 @@ static void link_feed_proto(const uint8_t *data, uint16_t len)
 }
 
 uint32_t link_last_rx_ms(void) { return s_last_rx_ms; }
+uint32_t link_hb_lost_count(void) { return s_hb_lost_cnt; }
 
 uint8_t link_is_alive(void)
 {
@@ -145,7 +147,9 @@ void link_poll(void)
         {
             fsm_on_link_lost();
             control_stop();
-            uart_port_printf("[link] heartbeat lost, emergency stop\r\n");
+            s_hb_lost_cnt++;
+            uart_port_printf("[link] heartbeat lost #%lu, emergency stop\r\n",
+                             (unsigned long)s_hb_lost_cnt);
         }
     }
 
