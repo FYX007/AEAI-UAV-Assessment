@@ -109,6 +109,7 @@ python tools/protocol_selftest.py
 - [docs/烧录与调试.md](docs/烧录与调试.md) —— 下载器配置、ST-Link 驱动路径、常见烧录报错对照表
 - [docs/电机与编码器自检.md](docs/电机与编码器自检.md) —— `motor test` 自检：方向判定、编码器反相/无信号、死区标定
 - [docs/里程计标定流程.md](docs/里程计标定流程.md) —— 手推 2 m 标定 MM_PER_COUNT（WiFi/串口两种读法）
+- [docs/12V联调与直线测试.md](docs/12V联调与直线测试.md) —— 接 12V 后的标准操作：死区复测→直线×5→点击前往
 - [docs/桌面联调剧本.md](docs/桌面联调剧本.md) —— **没有电池/车架空时**的桌面验证流程（1.5 h 走完 5 个阶段）
 - [docs/算法说明.md](docs/算法说明.md) —— 三层串级 PID、航迹推算、互补滤波
 - [docs/测试记录.md](docs/测试记录.md) —— 各项指标的实测记录表（待填）
