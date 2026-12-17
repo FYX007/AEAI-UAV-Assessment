@@ -144,7 +144,12 @@ void control_tick(float dt)
      * 一抬起车（无负载、无摩擦）轮子就会自己转起来（表现为"抬起后某轮回转"）。 */
     if (fsm_is(FSM_IDLE) || fsm_is(FSM_EMERGENCY))
     {
-        motor_stop();
+        /* 自检（motor test / motor dead / motor raw）接管电机时不能 motor_stop()：
+         * 那是每 20 ms 执行一次的硬清零，会把自检给的占空比立刻抹掉 -> 轮子不转。 */
+        if (motor_test_active() == 0U)
+        {
+            motor_stop();
+        }
         pid_reset(&s_spd_l);
         pid_reset(&s_spd_r);
         pid_reset(&s_hdg);
