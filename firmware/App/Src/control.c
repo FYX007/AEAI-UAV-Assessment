@@ -30,8 +30,11 @@
 #define SLOW_RADIUS_MM      400.0f      /* 进入减速区半径 */
 #define MIN_SPEED_MMPS      90.0f       /* 最小爬行速度（60->90，末段推力更大） */
 #define STALL_KICK_DUTY     150.0f      /* 低速卡滞补偿：额外占空比 */
-#define TURN_DUTY_GAIN      2.2f        /* 原地转向：hdg_out -> duty 的增益（原 1.6） */
-#define TURN_MIN_DUTY       300.0f      /* 原地转向的最小占空比（地面静摩擦大） */
+#define TURN_TOL_DEG        1.5f        /* 误差小于此值不再原地转 */
+#define TURN_RATE_KP        2.0f        /* 航向误差(deg) -> 期望角速率(deg/s) */
+#define TURN_RATE_MAX       60.0f       /* 最大原地转速 deg/s */
+#define TURN_DUTY_KP        12.0f       /* 角速率误差(deg/s) -> 占空比 */
+#define TURN_DUTY_FF        160.0f      /* 原地转向动摩擦前馈占空比 */
 #define HDG_DUTY_GAIN       1.2f        /* 行驶中航向修正直接叠加到 duty 的增益 */
 #define STALL_KICK_MS       300U        /* 卡滞判定时间 */
 #define TURN_IN_PLACE_DEG   12.0f       /* 25->12：更早进入原地转向 */       /* 航向偏差大于此值先原地转 */
@@ -74,7 +77,7 @@ void control_init(void)
     pid_init(&s_spd_l, (float)SPD_KP_Q8 / 256.0f, (float)SPD_KI_Q8 / 256.0f, 0.0f, 400.0f, 1000.0f);
     pid_init(&s_spd_r, (float)SPD_KP_Q8 / 256.0f, (float)SPD_KI_Q8 / 256.0f, 0.0f, 400.0f, 1000.0f);
     pid_init(&s_hdg,   (float)HDG_KP_Q8 / 256.0f, (float)HDG_KI_Q8 / 256.0f,
-                       (float)HDG_KD_Q8 / 256.0f, 200.0f, 600.0f);
+                       (float)HDG_KD_Q8 / 256.0f, 30.0f, 600.0f);
 
     s_target_x = 0.0f;
     s_target_y = 0.0f;
@@ -140,6 +143,7 @@ void control_tick(float dt)
     float  v_cmd = 0.0f;
     float  yaw_cmd;
     float  hdg_out;
+    float  hdg_err = 0.0f;
 
     if (dt <= 0.0f) { return; }
 
@@ -218,6 +222,7 @@ void control_tick(float dt)
         float limit;
 
         /* 原地转时允许更大差速 */
+        hdg_err = err;
         limit = (absf(err) > TURN_IN_PLACE_DEG) ? 600.0f : 300.0f;
         s_hdg.out_limit = limit;
         hdg_out = pid_update(&s_hdg, err, dt);
@@ -235,16 +240,36 @@ void control_tick(float dt)
         float v_r_t = v_cmd + hdg_out * 0.5f;
         float duty_l = pid_update(&s_spd_l, v_l_t - s_cur_v_l, dt);
         float duty_r = pid_update(&s_spd_r, v_r_t - s_cur_v_r, dt);
+        int   turning = (v_cmd < 1.0f && absf(hdg_err) > TURN_TOL_DEG) ? 1 : 0;
 
-        /* 原地转向：v_cmd=0 时航向环仍需要差速，这里把差速直接叠到占空比上 */
-        if (v_cmd < 1.0f && absf(hdg_out) > 1.0f)
+        /* 低速卡滞计时：要求运动但两轮实测几乎为 0 */
+        if (absf(s_cur_v_l) < 8.0f && absf(s_cur_v_r) < 8.0f &&
+            (absf(v_cmd) > 15.0f || absf(hdg_err) > TURN_TOL_DEG))
         {
-            /* 原地转向：给足力矩（占空比下限），不然万向轮静摩擦下会卡死 */
-            float td = absf(hdg_out) * TURN_DUTY_GAIN;
-            if (td < TURN_MIN_DUTY) { td = TURN_MIN_DUTY; }
-            td = clampf(td, 0.0f, 1000.0f);
-            duty_l = (hdg_out > 0.0f) ? -td : td;
-            duty_r = (hdg_out > 0.0f) ?  td : -td;
+            s_stall_ms += (uint32_t)(dt * 1000.0f);
+        }
+        else
+        {
+            s_stall_ms = 0U;
+        }
+
+        if (turning)
+        {
+            /* 原地转向：陀螺角速率闭环 + 摩擦前馈 + 卡滞助推。
+             * 旧版给固定下限 300 的开环占空比：静摩擦下卡十几秒，突破后又以
+             * 40~90 deg/s 猛冲，直接越过目标 -> 过头、反向、再过头来回摆。
+             * 现在按 期望角速率-实测角速率 来给占空比：转快了自动收力，转不动才加助推。 */
+            float w_meas = fusion_yaw_rate_dps();
+            float w_tgt  = clampf(hdg_err * TURN_RATE_KP, -TURN_RATE_MAX, TURN_RATE_MAX);
+            float dir    = (w_tgt >= 0.0f) ? 1.0f : -1.0f;
+            float mag    = TURN_DUTY_KP * (w_tgt - w_meas) + dir * TURN_DUTY_FF;
+            if (s_stall_ms >= STALL_KICK_MS)
+            {
+                mag += dir * STALL_KICK_DUTY;
+            }
+            mag = clampf(mag, -1000.0f, 1000.0f);
+            duty_l = -mag;
+            duty_r =  mag;
         }
         else
         {
@@ -254,29 +279,16 @@ void control_tick(float dt)
             duty_r += hdg_out * HDG_DUTY_GAIN;
             duty_l = clampf(duty_l, -1000.0f, 1000.0f);
             duty_r = clampf(duty_r, -1000.0f, 1000.0f);
-        }
 
-        /* 低速卡滞补偿：
-         * 闭环要求运动（v_cmd 或差速不为 0），但两轮实测速度几乎为 0 → 300 ms 后
-         * 给占空比加一个偏置（沿原方向）。用于万向轮卡在瓷砖缝/静摩擦过大时的"顶一下"。 */
-        if (absf(s_cur_v_l) < 8.0f && absf(s_cur_v_r) < 8.0f &&
-            (absf(v_cmd) > 15.0f || absf(hdg_out) > 1.0f))
-        {
-            s_stall_ms += (uint32_t)(dt * 1000.0f);
-        }
-        else
-        {
-            s_stall_ms = 0U;
-        }
-
-        if (s_stall_ms >= STALL_KICK_MS)
-        {
-            if (duty_l > 0.0f)      { duty_l += STALL_KICK_DUTY; }
-            else if (duty_l < 0.0f) { duty_l -= STALL_KICK_DUTY; }
-            if (duty_r > 0.0f)      { duty_r += STALL_KICK_DUTY; }
-            else if (duty_r < 0.0f) { duty_r -= STALL_KICK_DUTY; }
-            duty_l = clampf(duty_l, -1000.0f, 1000.0f);
-            duty_r = clampf(duty_r, -1000.0f, 1000.0f);
+            if (s_stall_ms >= STALL_KICK_MS)
+            {
+                if (duty_l > 0.0f)      { duty_l += STALL_KICK_DUTY; }
+                else if (duty_l < 0.0f) { duty_l -= STALL_KICK_DUTY; }
+                if (duty_r > 0.0f)      { duty_r += STALL_KICK_DUTY; }
+                else if (duty_r < 0.0f) { duty_r -= STALL_KICK_DUTY; }
+                duty_l = clampf(duty_l, -1000.0f, 1000.0f);
+                duty_r = clampf(duty_r, -1000.0f, 1000.0f);
+            }
         }
 
         motor_set((int16_t)duty_l, (int16_t)duty_r);

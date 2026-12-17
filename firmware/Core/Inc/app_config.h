@@ -117,7 +117,7 @@
 #define SPD_KI_Q8               26          /* 0.1 * 256 */
 #define HDG_KP_Q8               1024        /* 4.0 * 256 */
 #define HDG_KI_Q8               26
-#define HDG_KD_Q8               0
+#define HDG_KD_Q8               256         /* 1.0 * 256：角速率阻尼 */
 
 /* ========================= 涓婁笅闄?========================= */
 #define LINK_TIMEOUT_MS         4000U       /* 1 s 鏃犲抚 -> 鍋滆溅 */
