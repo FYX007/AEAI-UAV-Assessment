@@ -139,9 +139,15 @@ void link_poll(void)
     /* 3) ESP AT 状态机 */
     esp_poll(now);
 
+    /* 重新取时间：上面 uart 处理里 link_on_frame() 可能刚把 s_last_rx_ms 更新为
+     * 比函数开头取的 now 更大的值（同一毫秒边界），用旧 now 做无符号相减会下溢成
+     * 0xFFFFFFFF -> 被误判为心跳超时（EMERGENCY 之谜的根因）。 */
+    now = millis();
+
     /* 4) 心跳超时保护（仅在有 ESP 就绪、且曾收到过数据时生效） */
     if (!debug_mode_is_on() &&
-        s_last_rx_ms != 0U && (now - s_last_rx_ms) > LINK_TIMEOUT_MS)
+        s_last_rx_ms != 0U &&
+        (int32_t)(now - s_last_rx_ms) > (int32_t)LINK_TIMEOUT_MS)
     {
         if (!fsm_is(FSM_EMERGENCY))
         {
