@@ -196,6 +196,9 @@ class TcpServerTransport(Transport):
         if conn is not None:
             try:
                 conn.sendall(data)
+            except socket.timeout:
+                # 瞬时拥塞（socket 超时 20 ms）：保留连接，下一帧再发
+                pass
             except OSError:
                 with self._lock:
                     self._conn = None
