@@ -27,6 +27,7 @@ class ControlPanel(QWidget):
     rangeChanged = Signal(int)
     viewModeChanged = Signal(bool)          # True = 雷达视图
     logToggled = Signal(bool)
+    targetRequested = Signal(int, int)      # 目标点输入框下发 (x_mm, y_mm)
 
     def __init__(self, cfg: AppConfig, parent=None) -> None:
         super().__init__(parent)
@@ -98,6 +99,40 @@ class ControlPanel(QWidget):
         form2.addRow("视图", row2)
         layout.addWidget(box_view)
 
+        # ---------------- 目标点（输入） ----------------
+        box_tgt = QGroupBox("目标点（输入坐标）")
+        form3 = QFormLayout(box_tgt)
+        self.spin_tx = QSpinBox()
+        self.spin_tx.setRange(-20000, 20000)
+        self.spin_tx.setSingleStep(50)
+        self.spin_tx.setSuffix(" mm")
+        form3.addRow("X", self.spin_tx)
+        self.spin_ty = QSpinBox()
+        self.spin_ty.setRange(-20000, 20000)
+        self.spin_ty.setSingleStep(50)
+        self.spin_ty.setSuffix(" mm")
+        form3.addRow("Y", self.spin_ty)
+        self.btn_go = QPushButton("前往目标点")
+        form3.addRow(self.btn_go)
+
+        row_p = QHBoxLayout()
+        row_p2 = QHBoxLayout()
+        for _i, (_lbl, _x, _y) in enumerate((("1000,0", 1000, 0),
+                                             ("0,1000", 0, 1000),
+                                             ("-1000,1000", -1000, 1000),
+                                             ("2000,-1500", 2000, -1500))):
+            _b = QPushButton(_lbl)
+            _b.setToolTip("填入并下发 %d, %d" % (_x, _y))
+            _b.clicked.connect(lambda _chk=False, x=_x, y=_y: self._send_target(x, y))
+            (row_p if _i < 2 else row_p2).addWidget(_b)
+        form3.addRow("快捷", row_p)
+        form3.addRow("", row_p2)
+        layout.addWidget(box_tgt)
+
+        self.btn_go.clicked.connect(self._emit_target)
+        self.spin_tx.lineEdit().returnPressed.connect(self._emit_target)
+        self.spin_ty.lineEdit().returnPressed.connect(self._emit_target)
+
         # ---------------- 操作 ----------------
         box_op = QGroupBox("操作")
         vop = QVBoxLayout(box_op)
@@ -155,6 +190,15 @@ class ControlPanel(QWidget):
         self.combo_serial.setEnabled(kind == "serial")
         self.spin_baud.setEnabled(kind == "serial")
 
+    def _emit_target(self) -> None:
+        self.targetRequested.emit(int(self.spin_tx.value()), int(self.spin_ty.value()))
+
+    def _send_target(self, x_mm: int, y_mm: int) -> None:
+        """快捷按钮：填入输入框并立即下发."""
+        self.spin_tx.setValue(int(x_mm))
+        self.spin_ty.setValue(int(y_mm))
+        self.targetRequested.emit(int(x_mm), int(y_mm))
+
     def _emit_connect(self) -> None:
         kind = self.combo_kind.currentData()
         self.connectRequested.emit({
@@ -182,6 +226,15 @@ class ControlPanel(QWidget):
         self.spin_range.blockSignals(True)
         self.spin_range.setValue(range_mm)
         self.spin_range.blockSignals(False)
+
+    def set_target_fields(self, x_mm: int, y_mm: int) -> None:
+        """地图点击后把坐标同步到输入框（不触发下发）."""
+        self.spin_tx.blockSignals(True)
+        self.spin_ty.blockSignals(True)
+        self.spin_tx.setValue(int(x_mm))
+        self.spin_ty.setValue(int(y_mm))
+        self.spin_tx.blockSignals(False)
+        self.spin_ty.blockSignals(False)
 
     def current_range(self) -> int:
         return self.spin_range.value()

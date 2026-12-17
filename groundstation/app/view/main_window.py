@@ -74,6 +74,7 @@ class MainWindow(QMainWindow):
         self.panel.rangeChanged.connect(self._on_range)
         self.panel.viewModeChanged.connect(self._on_view_mode)
         self.panel.logToggled.connect(self._on_log_toggle)
+        self.panel.targetRequested.connect(self._on_target)
         self.radar.targetClicked.connect(self._on_target)
         self.map.targetClicked.connect(self._on_target)
 
@@ -136,6 +137,7 @@ class MainWindow(QMainWindow):
         payload = proto.Target(x_mm=x_mm, y_mm=y_mm, v_max_mmps=0).pack()
         self.worker.send(proto.build_frame(proto.TYPE_TARGET, self._seq, payload))
         self.state.set_target(x_mm, y_mm)
+        self.panel.set_target_fields(x_mm, y_mm)
         self.status.showMessage("下发目标点 (%d, %d) mm" % (x_mm, y_mm), 2000)
 
     def _on_stop(self) -> None:
