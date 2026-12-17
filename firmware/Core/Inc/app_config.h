@@ -29,7 +29,7 @@
 #define MOTOR_R_IN4             GPIO_Pin_15
 
 #define MOTOR_PWM_MAX           1000        /* 褰掍竴鍖栧崰绌烘瘮涓婇檺锛堝崈鍒嗘瘮锛?*/
-#define MOTOR_DEADZONE          400         /* 实测起转 33~42%（10.7 V + L298N 压降），取 400 */
+#define MOTOR_DEADZONE          150         /* 实测 12.5V 起转 120（12%），取 150 */
 #define MOTOR_SLEW_PER_MS       8           /* 鍗犵┖姣旀枩鍧￠檺骞咃紙闃插啿鍑荤數娴侊級 */
 
 /* ========================= 缂栫爜鍣?=========================
