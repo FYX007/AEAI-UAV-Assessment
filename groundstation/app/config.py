@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
+
+# CSV 固定落盘目录：与从哪个目录启动无关，永远是 groundstation/logs
+_LOG_DIR = str(Path(__file__).resolve().parent.parent / "logs")
 
 
 @dataclass
@@ -36,7 +40,7 @@ class AppConfig:
     # 健康指标
     link_timeout_ms: int = 1000     # 1 s 未收帧判定断链
     log_csv: bool = True            # 是否把遥测落盘（复盘用）
-    log_dir: str = "logs"
+    log_dir: str = _LOG_DIR
 
 
 CONFIG = AppConfig()

@@ -30,7 +30,9 @@ class CsvLogger:
         self._file = open(self.path, "w", newline="", encoding="utf-8")
         self._writer = csv.writer(self._file)
         self._writer.writerow(self.HEADER)
+        self._file.flush()
         self._t0 = time.monotonic()
+        print("[log] CSV -> %s" % os.path.abspath(self.path), flush=True)
         return self.path
 
     def write(self, tele: proto.Telemetry) -> None:
@@ -45,6 +47,7 @@ class CsvLogger:
             "%.2f" % (tele.w_cdps / 100.0),
             tele.mode, tele.flags,
         ])
+        self._file.flush()
 
     def close(self) -> None:
         if self._file is not None:
