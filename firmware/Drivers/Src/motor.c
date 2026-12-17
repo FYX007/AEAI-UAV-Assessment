@@ -76,7 +76,11 @@ void motor_init(void)
 static void motor_apply(int is_left, int16_t duty)
 {
     uint16_t ccr;
-    int16_t  mag = duty;
+    int16_t  mag;
+
+    /* 左右轮占空比微调（千分比），补偿个体差异 */
+    duty = (int16_t)(((int32_t)duty * (is_left ? MOTOR_L_TRIM_PM : MOTOR_R_TRIM_PM)) / 1000);
+    mag  = duty;
 
     if (mag < 0) { mag = (int16_t)(-mag); }
     if (mag > MOTOR_PWM_MAX) { mag = MOTOR_PWM_MAX; }

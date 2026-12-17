@@ -30,8 +30,11 @@
 #define SLOW_RADIUS_MM      400.0f      /* 进入减速区半径 */
 #define MIN_SPEED_MMPS      90.0f       /* 最小爬行速度（60->90，末段推力更大） */
 #define STALL_KICK_DUTY     150.0f      /* 低速卡滞补偿：额外占空比 */
+#define TURN_DUTY_GAIN      2.2f        /* 原地转向：hdg_out -> duty 的增益（原 1.6） */
+#define TURN_MIN_DUTY       300.0f      /* 原地转向的最小占空比（地面静摩擦大） */
+#define HDG_DUTY_GAIN       1.2f        /* 行驶中航向修正直接叠加到 duty 的增益 */
 #define STALL_KICK_MS       300U        /* 卡滞判定时间 */
-#define TURN_IN_PLACE_DEG   25.0f       /* 航向偏差大于此值先原地转 */
+#define TURN_IN_PLACE_DEG   12.0f       /* 25->12：更早进入原地转向 */       /* 航向偏差大于此值先原地转 */
 
 static pid_t s_spd_l;       /* 左轮速度 PI */
 static pid_t s_spd_r;       /* 右轮速度 PI */
@@ -236,8 +239,21 @@ void control_tick(float dt)
         /* 原地转向：v_cmd=0 时航向环仍需要差速，这里把差速直接叠到占空比上 */
         if (v_cmd < 1.0f && absf(hdg_out) > 1.0f)
         {
-            duty_l = clampf(-hdg_out * 1.6f, -1000.0f, 1000.0f);
-            duty_r = clampf( hdg_out * 1.6f, -1000.0f, 1000.0f);
+            /* 原地转向：给足力矩（占空比下限），不然万向轮静摩擦下会卡死 */
+            float td = absf(hdg_out) * TURN_DUTY_GAIN;
+            if (td < TURN_MIN_DUTY) { td = TURN_MIN_DUTY; }
+            td = clampf(td, 0.0f, 1000.0f);
+            duty_l = (hdg_out > 0.0f) ? -td : td;
+            duty_r = (hdg_out > 0.0f) ?  td : -td;
+        }
+        else
+        {
+            /* 行驶中：编码器测速分辨率约 15 mm/s/count，靠"差速 mm/s"做小角度修正会被
+             * 量化吃掉（表现为"走一段才调一下方向"）。这里把航向差速直接叠加到占空比。 */
+            duty_l -= hdg_out * HDG_DUTY_GAIN;
+            duty_r += hdg_out * HDG_DUTY_GAIN;
+            duty_l = clampf(duty_l, -1000.0f, 1000.0f);
+            duty_r = clampf(duty_r, -1000.0f, 1000.0f);
         }
 
         /* 低速卡滞补偿：
