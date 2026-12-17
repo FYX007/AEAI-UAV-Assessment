@@ -28,7 +28,9 @@
 #define RAD2DEG(r)  ((r) * 57.29578f)
 
 #define SLOW_RADIUS_MM      400.0f      /* 进入减速区半径 */
-#define MIN_SPEED_MMPS      60.0f       /* 最小爬行速度 */
+#define MIN_SPEED_MMPS      90.0f       /* 最小爬行速度（60->90，末段推力更大） */
+#define STALL_KICK_DUTY     150.0f      /* 低速卡滞补偿：额外占空比 */
+#define STALL_KICK_MS       300U        /* 卡滞判定时间 */
 #define TURN_IN_PLACE_DEG   25.0f       /* 航向偏差大于此值先原地转 */
 
 static pid_t s_spd_l;       /* 左轮速度 PI */
@@ -41,6 +43,7 @@ static float s_v_max;
 static float s_manual_v;    /* MANUAL 指令 */
 static float s_manual_w;
 static uint8_t s_arrived;
+static uint32_t s_stall_ms;     /* 低速卡滞计时 */
 
 static float s_cur_v_l;     /* 当前轮速（mm/s） */
 static float s_cur_v_r;
@@ -76,6 +79,7 @@ void control_init(void)
     s_manual_v = 0.0f;
     s_manual_w = 0.0f;
     s_arrived = 0;
+    s_stall_ms = 0;
 }
 
 void control_set_target(float x_mm, float y_mm, float v_max_mmps)
@@ -85,6 +89,7 @@ void control_set_target(float x_mm, float y_mm, float v_max_mmps)
     s_v_max = (v_max_mmps > 1.0f) ? v_max_mmps : DEFAULT_CRUISE_MMPS;
     if (s_v_max > MAX_SPEED_MMPS) { s_v_max = MAX_SPEED_MMPS; }
     s_arrived = 0;
+    s_stall_ms = 0;
     pid_reset(&s_hdg);
     pid_reset(&s_spd_l);
     pid_reset(&s_spd_r);      /* 三个环一起复位，避免带着旧积分起跑 */
@@ -101,6 +106,7 @@ void control_stop(void)
 {
     s_manual_v = 0.0f;
     s_manual_w = 0.0f;
+    s_stall_ms   = 0;
     motor_stop();
     pid_reset(&s_spd_l);
     pid_reset(&s_spd_r);
@@ -232,6 +238,29 @@ void control_tick(float dt)
         {
             duty_l = clampf(-hdg_out * 1.6f, -1000.0f, 1000.0f);
             duty_r = clampf( hdg_out * 1.6f, -1000.0f, 1000.0f);
+        }
+
+        /* 低速卡滞补偿：
+         * 闭环要求运动（v_cmd 或差速不为 0），但两轮实测速度几乎为 0 → 300 ms 后
+         * 给占空比加一个偏置（沿原方向）。用于万向轮卡在瓷砖缝/静摩擦过大时的"顶一下"。 */
+        if (absf(s_cur_v_l) < 8.0f && absf(s_cur_v_r) < 8.0f &&
+            (absf(v_cmd) > 15.0f || absf(hdg_out) > 1.0f))
+        {
+            s_stall_ms += (uint32_t)(dt * 1000.0f);
+        }
+        else
+        {
+            s_stall_ms = 0U;
+        }
+
+        if (s_stall_ms >= STALL_KICK_MS)
+        {
+            if (duty_l > 0.0f)      { duty_l += STALL_KICK_DUTY; }
+            else if (duty_l < 0.0f) { duty_l -= STALL_KICK_DUTY; }
+            if (duty_r > 0.0f)      { duty_r += STALL_KICK_DUTY; }
+            else if (duty_r < 0.0f) { duty_r -= STALL_KICK_DUTY; }
+            duty_l = clampf(duty_l, -1000.0f, 1000.0f);
+            duty_r = clampf(duty_r, -1000.0f, 1000.0f);
         }
 
         motor_set((int16_t)duty_l, (int16_t)duty_r);

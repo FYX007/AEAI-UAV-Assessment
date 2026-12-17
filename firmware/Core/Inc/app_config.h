@@ -102,7 +102,7 @@
 #define LOOP_TELEMETRY_HZ       20U         /* 閬ユ祴 20 Hz -> 50 ms */
 #define LOOP_GOTO_HZ            20U         /* 浣嶇疆鐜?20 Hz */
 
-#define DEFAULT_CRUISE_MMPS     200.0f
+#define DEFAULT_CRUISE_MMPS     250.0f
 #define MAX_SPEED_MMPS          600.0f
 #define ACCEL_LIMIT_MMPS2       800.0f
 #define ARRIVE_TOL_MM           50.0f
